@@ -12,7 +12,11 @@ import com.example.data.ReceiptOcrRepository
 import com.example.data.SavingsTransaction
 import com.example.data.SavingsType
 import com.example.data.TransactionDirection
+import com.example.BuildConfig
 import com.example.data.TransactionSource
+import com.example.update.AppReleaseInfo
+import com.example.update.GitHubUpdateRepository
+import com.example.update.UpdateCheckResult
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +44,7 @@ sealed interface OcrUiState {
 class MainViewModel(
     private val repository: KoperasiRepository,
     private val ocrRepository: ReceiptOcrRepository,
+    private val updateRepository: GitHubUpdateRepository,
     private val currentUserId: String,
     private val memberDisplayName: String
 ) : ViewModel() {
@@ -89,10 +94,30 @@ class MainViewModel(
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
+    private val _configuredRepo = MutableStateFlow(updateRepository.getConfiguredRepo())
+    val configuredRepo: StateFlow<String> = _configuredRepo.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _updateResult = MutableStateFlow<UpdateCheckResult?>(null)
+    val updateResult: StateFlow<UpdateCheckResult?> = _updateResult.asStateFlow()
+
+    private val _hasUnseenWhatsNew = MutableStateFlow(
+        updateRepository.getLastSeenWhatsNewVersion() != BuildConfig.VERSION_NAME
+    )
+    val hasUnseenWhatsNew: StateFlow<Boolean> = _hasUnseenWhatsNew.asStateFlow()
+
+    private val _skippedVersion = MutableStateFlow(updateRepository.getSkippedVersion())
+    val skippedVersion: StateFlow<String> = _skippedVersion.asStateFlow()
+
     private var hasAttemptedSeed = false
 
     init {
         seedInitialDataOnce()
+        if (_configuredRepo.value.isNotBlank()) {
+            checkForUpdates()
+        }
     }
 
     private fun seedInitialDataOnce() {
@@ -108,6 +133,32 @@ class MainViewModel(
 
     fun clearStatusBanner() {
         _statusBanner.value = null
+    }
+
+    fun markWhatsNewSeen() {
+        updateRepository.markWhatsNewSeen(BuildConfig.VERSION_NAME)
+        _hasUnseenWhatsNew.value = false
+    }
+
+    fun checkForUpdates(repoInput: String? = null) {
+        viewModelScope.launch {
+            if (repoInput != null) {
+                updateRepository.saveConfiguredRepo(repoInput)
+                _configuredRepo.value = updateRepository.getConfiguredRepo()
+            }
+            _isCheckingUpdate.value = true
+            val result = updateRepository.checkLatestRelease(
+                currentVersionName = BuildConfig.VERSION_NAME,
+                overrideRepoSlug = _configuredRepo.value
+            )
+            _updateResult.value = result
+            _isCheckingUpdate.value = false
+        }
+    }
+
+    fun skipUpdateVersion(versionName: String) {
+        updateRepository.skipVersion(versionName)
+        _skippedVersion.value = versionName
     }
 
     fun resetOcrState() {

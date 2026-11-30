@@ -1,0 +1,19 @@
+# Changelog Buku Koperasi
+
+Semua perubahan penting pada aplikasi **Buku Koperasi (Koperasi Eco-Tembakau Tingwe)** dicatat di file ini.
+
+## [1.1.0] - 2026-11-29
+### Baru (What's New)
+- **In-App Update via GitHub Releases**: Pemeriksaan versi terbaru otomatis langsung dari aplikasi dengan catatan rilis (What's New) dan tombol unduh APK aman melalui browser.
+- **Halaman Riwayat Versi & Apa yang Baru**: Dialog khusus di aplikasi untuk melihat detail pembaruan setiap versi dan mengatur repositori GitHub rilis.
+- **GitHub Actions Auto-Release**: Workflow otomatis untuk membangun APK/AAB tertandatangani (upload key) dan menerbitkan GitHub Release beserta catatan changelog setiap ada versi atau tag baru.
+
+### Peningkatan
+- Menambahkan indikator versi `v1.1.0` di header Dasbor untuk akses cepat pengecekan pembaruan dan changelog.
+
+## [1.0] - 2026-11-29
+### Rilis Awal
+- **Dasbor Multi-Koperasi Interaktif**: Ringkasan total tabungan lintas koperasi, grafik pergerakan saldo, dan rincian Simpanan Pokok, Simpanan Wajib, serta Tabungan Sukarela.
+- **Scan Struk OCR AI & Input Manual Cepat**: Ekstraksi otomatis tanggal, nama koperasi, nominal, jenis transaksi, dan keterangan menggunakan Gemini AI (`gemini-3.8-flash`).
+- **Tampilan Buku Tabungan Resmi (Passbook View)**: Tabel mutasi Tgl, Sandi, Debet, Kredit, Saldo Berjalan, Paraf verifikasi, filter periode, pencarian, dan cetak/simpan PDF.
+- **Sinkronisasi Cloud Aman**: Autentikasi Google Sign-In dan penyimpanan persisten Firestore.

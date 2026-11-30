@@ -68,11 +68,14 @@ import com.example.data.ReceiptOcrRepository
 import com.example.data.configureAppCheck
 import com.example.ui.MainViewModel
 import com.example.ui.UiState
+import com.example.ui.components.UpdateAndChangelogDialog
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.PassbookScreen
 import com.example.ui.screens.ScanReceiptScreen
 import com.example.ui.theme.BukuKoperasiTheme
+import com.example.update.GitHubUpdateRepository
+import com.example.update.UpdateCheckResult
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -155,6 +158,7 @@ private fun AuthenticatedKoperasiApp(
                 MainViewModel(
                     repository = KoperasiRepository(db),
                     ocrRepository = ReceiptOcrRepository(),
+                    updateRepository = GitHubUpdateRepository(app),
                     currentUserId = currentUserId,
                     memberDisplayName = memberDisplayName
                 )
@@ -167,10 +171,20 @@ private fun AuthenticatedKoperasiApp(
     val ocrState by viewModel.ocrState.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    val configuredRepo by viewModel.configuredRepo.collectAsStateWithLifecycle()
+    val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
+    val updateResult by viewModel.updateResult.collectAsStateWithLifecycle()
+    val hasUnseenWhatsNew by viewModel.hasUnseenWhatsNew.collectAsStateWithLifecycle()
+    val skippedVersion by viewModel.skippedVersion.collectAsStateWithLifecycle()
 
     var activeTab by remember { mutableStateOf(AppTab.DASHBOARD) }
     var selectedPassbookCoopId by remember { mutableStateOf<String?>(null) }
     var scanInitialManualMode by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+
+    val availableRelease = (updateResult as? UpdateCheckResult.UpdateAvailable)
+        ?.release
+        ?.takeIf { it.versionName != skippedVersion }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -322,6 +336,12 @@ private fun AuthenticatedKoperasiApp(
                                 onDeleteTransaction = { coop, tx ->
                                     viewModel.deleteTransaction(coop, tx)
                                 },
+                                availableUpdate = availableRelease,
+                                hasUnseenWhatsNew = hasUnseenWhatsNew,
+                                onOpenUpdateDialog = {
+                                    viewModel.markWhatsNewSeen()
+                                    showUpdateDialog = true
+                                },
                                 onSignOut = {
                                     signOutUser(credentialManager = credentialManager, scope = scope)
                                 }
@@ -374,6 +394,17 @@ private fun AuthenticatedKoperasiApp(
                 }
             }
         }
+    }
+
+    if (showUpdateDialog) {
+        UpdateAndChangelogDialog(
+            configuredRepo = configuredRepo,
+            isChecking = isCheckingUpdate,
+            updateResult = updateResult,
+            onSaveAndCheck = { repoSlug -> viewModel.checkForUpdates(repoSlug) },
+            onSkipVersion = viewModel::skipUpdateVersion,
+            onDismiss = { showUpdateDialog = false }
+        )
     }
 }
 
