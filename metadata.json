@@ -1,0 +1,6 @@
+{
+  "name": "Buku Koperasi",
+  "description": "Aplikasi pencatat dan pemantau tabungan anggota di berbagai koperasi dengan Passbook View interaktif dan scan struk otomatis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

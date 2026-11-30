@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "CooperativeAccount": {
+      "title": "CooperativeAccount",
+      "description": "Member savings account registered at a specific cooperative.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID of the member."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the cooperative (1..80 chars)."
+        },
+        "memberNumber": {
+          "type": "string",
+          "description": "Official member or passbook account number (1..40 chars)."
+        },
+        "memberName": {
+          "type": "string",
+          "description": "Member full name printed on the passbook (1..60 chars)."
+        },
+        "branchOrLocation": {
+          "type": "string",
+          "description": "Unit, village, or branch location (0..80 chars)."
+        },
+        "themeColorKey": {
+          "type": "string",
+          "enum": ["LEAF_GREEN", "TOBACCO_BROWN", "HARVEST_GOLD", "TEAL_HERITAGE"],
+          "description": "Visual accent palette key for the cooperative card and passbook cover."
+        },
+        "simpananPokok": {
+          "type": "integer",
+          "description": "Principal savings balance in IDR (>= 0)."
+        },
+        "simpananWajib": {
+          "type": "integer",
+          "description": "Mandatory monthly savings balance in IDR (>= 0)."
+        },
+        "tabunganSukarela": {
+          "type": "integer",
+          "description": "Voluntary / routine savings balance in IDR (>= 0)."
+        },
+        "totalBalance": {
+          "type": "integer",
+          "description": "Sum of simpananPokok + simpananWajib + tabunganSukarela in IDR."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "memberNumber",
+        "memberName",
+        "branchOrLocation",
+        "themeColorKey",
+        "simpananPokok",
+        "simpananWajib",
+        "tabunganSukarela",
+        "totalBalance",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavingsTransaction": {
+      "title": "SavingsTransaction",
+      "description": "Individual ledger mutation entry shown in dashboard activity and passbook view.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID of the member."
+        },
+        "cooperativeId": {
+          "type": "string",
+          "description": "Document ID of the associated CooperativeAccount."
+        },
+        "cooperativeName": {
+          "type": "string",
+          "description": "Denormalized cooperative name for fast dashboard display (1..80 chars)."
+        },
+        "transactionDateEpochMs": {
+          "type": "integer",
+          "description": "Transaction date in epoch milliseconds for sorting and period filtering."
+        },
+        "dateLabel": {
+          "type": "string",
+          "description": "Short formatted date for passbook column, e.g. 29/11/26 (1..20 chars)."
+        },
+        "sandiCode": {
+          "type": "string",
+          "description": "Passbook transaction code such as STR, TRK, SMP, SMW, SHU (1..12 chars)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Human-readable ledger note (1..160 chars)."
+        },
+        "savingsType": {
+          "type": "string",
+          "enum": ["SIMPANAN_POKOK", "SIMPANAN_WAJIB", "TABUNGAN_SUKARELA"],
+          "description": "Target savings bucket affected by this transaction."
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["KREDIT", "DEBET"],
+          "description": "KREDIT for deposits/setoran, DEBET for withdrawals/tarikan."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Positive transaction amount in IDR (> 0)."
+        },
+        "runningBalance": {
+          "type": "integer",
+          "description": "Cooperative total balance snapshot after this mutation (>= 0)."
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "Whether the member or officer has stamped/verified this passbook row."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["SCAN_STRUK", "MANUAL", "SEED"],
+          "description": "Origin of the transaction record."
+        },
+        "receiptImageLocalUri": {
+          "type": "string",
+          "description": "Optional local content/file URI for attached receipt image (<= 500 chars)."
+        },
+        "ocrSummary": {
+          "type": "string",
+          "description": "Optional summary extracted by Gemini AI receipt OCR (<= 200 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "cooperativeId",
+        "cooperativeName",
+        "transactionDateEpochMs",
+        "dateLabel",
+        "sandiCode",
+        "description",
+        "savingsType",
+        "direction",
+        "amount",
+        "runningBalance",
+        "verified",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/cooperatives/{coopId}": {
+      "schema": { "$ref": "#/entities/CooperativeAccount" },
+      "description": "User-owned cooperative savings accounts."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/SavingsTransaction" },
+      "description": "User-owned cooperative passbook transaction ledger entries."
+    }
+  }
+}

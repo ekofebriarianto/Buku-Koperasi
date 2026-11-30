@@ -1,0 +1,144 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything unless explicitly permitted below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidCooperative(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.memberNumber is string && data.memberNumber.size() >= 1 && data.memberNumber.size() <= 40 &&
+             data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 60 &&
+             data.branchOrLocation is string && data.branchOrLocation.size() <= 80 &&
+             data.themeColorKey in ['LEAF_GREEN', 'TOBACCO_BROWN', 'HARVEST_GOLD', 'TEAL_HERITAGE'] &&
+             data.simpananPokok is int && data.simpananPokok >= 0 && data.simpananPokok <= 10000000000 &&
+             data.simpananWajib is int && data.simpananWajib >= 0 && data.simpananWajib <= 10000000000 &&
+             data.tabunganSukarela is int && data.tabunganSukarela >= 0 && data.tabunganSukarela <= 10000000000 &&
+             data.totalBalance is int &&
+             data.totalBalance == data.simpananPokok + data.simpananWajib + data.tabunganSukarela &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             isValidId(data.cooperativeId) &&
+             data.cooperativeName is string && data.cooperativeName.size() >= 1 && data.cooperativeName.size() <= 80 &&
+             data.transactionDateEpochMs is int && data.transactionDateEpochMs > 0 &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 20 &&
+             data.sandiCode is string && data.sandiCode.size() >= 1 && data.sandiCode.size() <= 12 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 160 &&
+             data.savingsType in ['SIMPANAN_POKOK', 'SIMPANAN_WAJIB', 'TABUNGAN_SUKARELA'] &&
+             data.direction in ['KREDIT', 'DEBET'] &&
+             data.amount is int && data.amount > 0 && data.amount <= 10000000000 &&
+             data.runningBalance is int && data.runningBalance >= 0 && data.runningBalance <= 10000000000 &&
+             data.verified is bool &&
+             data.source in ['SCAN_STRUK', 'MANUAL', 'SEED'] &&
+             (!('receiptImageLocalUri' in data) || (data.receiptImageLocalUri is string && data.receiptImageLocalUri.size() <= 500)) &&
+             (!('ocrSummary' in data) || (data.ocrSummary is string && data.ocrSummary.size() <= 200)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/cooperatives/{coopId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(coopId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(coopId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'name', 'memberNumber', 'memberName',
+                         'branchOrLocation', 'themeColorKey',
+                         'simpananPokok', 'simpananWajib', 'tabunganSukarela',
+                         'totalBalance', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'memberNumber', 'memberName',
+                         'branchOrLocation', 'themeColorKey',
+                         'simpananPokok', 'simpananWajib', 'tabunganSukarela',
+                         'totalBalance', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCooperative(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(coopId) &&
+                       isValidCooperative(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'memberNumber', 'memberName', 'branchOrLocation', 'themeColorKey', 'updatedAt'
+                         ]) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'simpananPokok', 'simpananWajib', 'tabunganSukarela', 'totalBalance', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(coopId);
+    }
+
+    match /users/{userId}/transactions/{txId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(txId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(txId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'cooperativeId', 'cooperativeName',
+                         'transactionDateEpochMs', 'dateLabel', 'sandiCode',
+                         'description', 'savingsType', 'direction', 'amount',
+                         'runningBalance', 'verified', 'source',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'cooperativeId', 'cooperativeName',
+                         'transactionDateEpochMs', 'dateLabel', 'sandiCode',
+                         'description', 'savingsType', 'direction', 'amount',
+                         'runningBalance', 'verified', 'source',
+                         'receiptImageLocalUri', 'ocrSummary',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTransaction(incoming(), userId) &&
+                       existsAfter(/databases/$(database)/documents/users/$(userId)/cooperatives/$(incoming().cooperativeId));
+
+      allow update: if isOwner(userId) &&
+                       isValidId(txId) &&
+                       isValidTransaction(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().cooperativeId == existing().cooperativeId &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['verified', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['runningBalance', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['description', 'sandiCode', 'dateLabel', 'transactionDateEpochMs', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(txId);
+    }
+  }
+}
