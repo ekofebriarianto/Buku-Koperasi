@@ -1,0 +1,561 @@
+ Admin    ~     2m 16.231s⠀   adb logcat -c; adb logcat | Select-String -Pattern "Auth|Credential|Firebase|GoogleAuth|Identity|Gms|bukukoperasi|AndroidRuntime"
+
+12-04 23:29:39.225  1200  8158 D MARs:NoAppIconFilter: filter : com.google.android.gms(0)
+12-04 23:29:39.225  1200  8158 D MARs:DeviceAdminPackageFilter: filter : com.google.android.gms(0)
+12-04 23:29:39.226  1200  8158 D MARs:NoAppIconFilter: filter : app.revanced.android.gms(11)
+12-04 23:29:44.229  1200  8158 D MARs:NoAppIconFilter: filter : com.google.android.gms(0)
+12-04 23:29:44.229  1200  8158 D MARs:DeviceAdminPackageFilter: filter : com.google.android.gms(0)
+12-04 23:29:44.230  1200  8158 D MARs:NoAppIconFilter: filter : app.revanced.android.gms(11)
+12-04 23:29:50.555  1200  9307 I ActivityTaskManager: START u0 {flg=0x10000
+cmp=com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity (has extras)} from uid 10528
+12-04 23:29:50.570  1200  9307 E Parcel  : Class not found when unmarshalling:
+com.google.android.gms.auth.api.identity.GetSignInIntentRequest
+12-04 23:29:50.570  1200  9307 E Parcel  : java.lang.ClassNotFoundException:
+com.google.android.gms.auth.api.identity.GetSignInIntentRequest
+12-04 23:29:50.570  1200  9307 E Parcel  : Caused by: java.lang.ClassNotFoundException:
+com.google.android.gms.auth.api.identity.GetSignInIntentRequest
+12-04 23:29:50.571  1200  9307 W Bundle  : android.os.BadParcelableException: ClassNotFoundException when
+unmarshalling: com.google.android.gms.auth.api.identity.GetSignInIntentRequest
+12-04 23:29:50.580  1200  9307 D ActivityTaskManager: TaskLaunchParamsModifier:task=null
+activity=ActivityRecord{ecf906e u0 com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity
+display-area-from-source=DefaultTaskDisplayArea@59749405 task-display-area=DefaultTaskDisplayArea@59749405
+display-area-windowing-mode=1
+12-04 23:29:50.582  1200  9307 D ActivityTaskManager: TaskLaunchParamsModifier:task=Task{e3070c9 #9166 visible=false
+type=standard mode=fullscreen translucent=true A=10528:com.bukukoperasi.tingwe U=0 StackId=9166 sz=1}
+activity=ActivityRecord{ecf906e u0 com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity t-1}
+display-from-task=0 task-display-area=DefaultTaskDisplayArea@59749405 display-area-windowing-mode=1
+inherit-from-source=fullscreen activity-options-fullscreen=Rect(0, 0 - 0, 0) non-freeform-display maximized-bounds
+12-04 23:29:50.864  1200  1934 D GameManagerService: notePauseComponent(), received paused-component:
+com.bukukoperasi.tingwe
+12-04 23:29:50.866  1200  9307 D MARsPolicyManager: onPackageResumedFG pkgName = com.bukukoperasi.tingwe, userId = 0
+12-04 23:29:50.878  1200  9307 D WindowManager: rotationForOrientation, orientationSource=ActivityRecord{c5da8d0 u0
+com.bukukoperasi.tingwe/com.example.MainActivity t9166}
+12-04 23:29:50.893  1200  9307 D PkgDataHelper: notifyAppCreate(), pkgName: com.bukukoperasi.tingwe, sendRet: true
+12-04 23:29:50.893  1200  6992 D GameManagerService: onLooperPrepared(), msg: MSG_APP_CREATE, pkgName:
+com.bukukoperasi.tingwe
+12-04 23:29:50.905  1200  9307 V WindowManager: Changing focus from Window{c76df10 u0
+com.bukukoperasi.tingwe/com.example.MainActivity} to null displayId=0
+Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:567
+com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:6316
+com.android.server.wm.DisplayContent.setFocusedApp:6775
+com.android.server.wm.ActivityTaskManagerService.setResumedActivityUncheckLocked:6725
+12-04 23:29:50.917  1200  9307 D MARsPolicyManager: onPackageResumedFG pkgName = com.bukukoperasi.tingwe, userId = 0
+12-04 23:29:51.041  1200 15089 D WindowManager: isScreenshotDisabledLocked - win: Window{5a53f46 u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity}
+12-04 23:29:51.062  1200  1301 V WindowManager: Relayout Window{5a53f46 u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity}: viewVisibility=0 req=720x1560
+12-04 23:29:51.065  1200  1301 D WindowManager: isScreenshotDisabledLocked - win: Window{5a53f46 u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity}
+12-04 23:29:51.074  1200  1301 D WindowManager: makeSurface duration=9
+name=com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity$_14641
+12-04 23:29:51.086 30285 23393 I Auth.Api.Credentials: [GetSignInIntentOperation] Operation started. [CONTEXT
+service_id=212 ]
+12-04 23:29:51.097  1200  1301 V WindowManager: Changing focus from null to Window{5a53f46 u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity} displayId=0
+Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:567
+com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:6316
+com.android.server.wm.WindowManagerService.relayoutWindow:2718 com.android.server.wm.Session.relayout:219
+12-04 23:29:51.207  1200  1934 D GameManagerService: noteResumeComponent(), received resumed-component:
+com.bukukoperasi.tingwe
+12-04 23:29:51.207  1200  6992 D GameManagerService: onLooperPrepared(), msg: MSG_APP_RESUME, resumeComponent:
+ComponentInfo{com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity}
+12-04 23:29:51.208  1200  1934 I GameSDK@LifeCycle: noteResumeComponent(): package name  : com.bukukoperasi.tingwe
+12-04 23:29:51.231  1200  8158 D MARs:NoAppIconFilter: filter : com.google.android.gms(0)
+12-04 23:29:51.231  1200  8158 D MARs:DeviceAdminPackageFilter: filter : com.google.android.gms(0)
+12-04 23:29:51.232  1200  8158 D MARs:NoAppIconFilter: filter : app.revanced.android.gms(11)
+12-04 23:29:51.237 30285 30285 D BoundBrokerSvc: onBind: Intent {
+act=com.google.android.gms.auth.api.identity.service.gis_internal.START dat=chimera-action:
+cmp=com.google.android.gms/.chimera.GmsInternalApiService }
+12-04 23:29:51.237 30285 30285 D BoundBrokerSvc: Loading bound service for intent: Intent {
+act=com.google.android.gms.auth.api.identity.service.gis_internal.START dat=chimera-action:
+cmp=com.google.android.gms/.chimera.GmsInternalApiService }
+12-04 23:29:51.269 30285 17886 I Auth.Api.Credentials: [GenerateCallerVerificationTokenOperation] Operation started.
+[CONTEXT service_id=179 ]
+12-04 23:29:51.287  1200  9307 D WindowManager: finishDrawingWindow: Window{5a53f46 u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity} mDrawState=DRAW_PENDING
+12-04 23:29:51.301  1200  1936 D PkgPredictorService: pkg:com.bukukoperasi.tingwe
+activity:androidx.credentials.playservices.HiddenActivity thisTime:752
+12-04 23:29:51.343  1200  1936 D ActivityTaskManager: finishFixedRotationTransform, r=ActivityRecord{ecf906e u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity t9166},
+caller=com.android.server.wm.WindowToken.finishFixedRotationTransform:664
+com.android.server.wm.DisplayContent$FixedRotationTransitionListener.onAppTransitionFinishedLocked:7025
+com.android.server.wm.AppTransition.notifyAppTransitionFinishedLocked:552
+com.android.server.wm.ActivityRecord.onAnimationFinished:7164
+com.android.server.wm.ActivityRecord.postApplyAnimation:5013
+12-04 23:29:51.347 30285 17886 I Auth.Api.Credentials: (REDACTED) [GenerateCallerVerificationTokenOperation] Operation
+succeeded with result: %s.
+12-04 23:29:51.361  1200  1936 D ActivityTaskManager: finishFixedRotationTransform, r=ActivityRecord{ecf906e u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity t9166},
+caller=com.android.server.wm.WindowToken.finishFixedRotationTransform:664
+com.android.server.wm.DisplayContent$FixedRotationTransitionListener.onAppTransitionFinishedLocked:7025
+com.android.server.wm.AppTransition.notifyAppTransitionFinishedLocked:552
+com.android.server.wm.DisplayContent.handleAnimatingStoppedAndTransition:5836
+com.android.server.wm.RootWindowContainer.checkAppTransitionReady:1266
+12-04 23:29:51.362  1200  2094 I ActivityTaskManager: Displayed
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity: +752ms
+12-04 23:29:51.362  1200  2094 I Pageboost: Launch time gathered : pid 14641 com.bukukoperasi.tingwe 752
+12-04 23:29:51.382 30285 13519 I Auth.Api.Credentials: (REDACTED) [GetSignInIntentOperation] Operation succeeded with
+result: %s.
+12-04 23:29:51.386  1200  1301 I ActivityTaskManager: START u0
+{act=com.google.android.gms.auth.api.credentials.GOOGLE_SIGN_IN pkg=com.google.android.gms
+cmp=com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity (has extras)} from uid 10105
+12-04 23:29:51.392  1200  1301 D ActivityTaskManager: TaskLaunchParamsModifier:task=null
+activity=ActivityRecord{81402e7 u0 com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity
+display-area-from-source=DefaultTaskDisplayArea@59749405 task-display-area=DefaultTaskDisplayArea@59749405
+display-area-windowing-mode=1
+12-04 23:29:51.392  1200  1301 D ActivityTaskManager: TaskLaunchParamsModifier:task=Task{e3070c9 #9166 visible=false
+type=standard mode=fullscreen translucent=true A=10528:com.bukukoperasi.tingwe U=0 StackId=9166 sz=2}
+activity=ActivityRecord{81402e7 u0 com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity
+t-1} display-from-task=0 task-display-area=DefaultTaskDisplayArea@59749405 display-area-windowing-mode=1
+inherit-from-source=fullscreen activity-options-fullscreen=Rect(0, 0 - 0, 0) non-freeform-display maximized-bounds
+12-04 23:29:51.425  1200  1301 D ActivityManager: Received ACTIVITY intent 0xf11ce94 Key{startActivity
+pkg=com.google.android.gms/com.google.android.gms.auth_credentials_base
+intent=act=com.google.android.gms.auth.api.credentials.GOOGLE_SIGN_IN pkg=com.google.android.gms flags=0x44000000 u=0}
+requestCode=9 res=0 from uid 10528
+12-04 23:29:51.431  1200  1301 D MARsPolicyManager: onPackageResumedFG pkgName = com.google.android.gms, userId = 0
+12-04 23:29:51.433  1200  1301 D WindowManager: rotationForOrientation, orientationSource=ActivityRecord{c5da8d0 u0
+com.bukukoperasi.tingwe/com.example.MainActivity t9166}
+12-04 23:29:51.438  1200  1301 D PkgDataHelper: notifyAppCreate(), pkgName: com.google.android.gms, sendRet: true
+12-04 23:29:51.438  1200  6992 D GameManagerService: onLooperPrepared(), msg: MSG_APP_CREATE, pkgName:
+com.google.android.gms
+12-04 23:29:51.441  1200  1301 V WindowManager: Changing focus from Window{5a53f46 u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity} to null displayId=0
+Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:567
+com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:6316
+com.android.server.wm.DisplayContent.setFocusedApp:6775
+com.android.server.wm.ActivityTaskManagerService.setResumedActivityUncheckLocked:6725
+12-04 23:29:51.443  1200  1301 D MARsPolicyManager: onPackageResumedFG pkgName = com.google.android.gms, userId = 0
+12-04 23:29:51.460 14641 14641 V InputMethodManager: Starting input: tba=com.bukukoperasi.tingwe ic=null mNaviBarColor
+-16711423 mIsGetNaviBarColorSuccess true , NavVisible : true , NavTrans : false
+12-04 23:29:51.464  1200  1934 V ActivityManager: Changed top to 10105,ProcessRecord{dec94d2
+20932:com.google.android.gms.ui/u0a105}
+12-04 23:29:51.477  1200  1930 D SehCodecSolutionService: Update top [com.google.android.gms]
+12-04 23:29:51.488  1200  8158 W PkgPredictorService: background app without no launcher icon com.google.android.gms
+for.uid: 10105 userId: 0
+12-04 23:29:51.492  1200  1934 D GameManagerService: notePauseComponent(), received paused-component:
+com.bukukoperasi.tingwe
+12-04 23:29:51.631  1200  1934 D SemGameManager: getGMSBinder(), begin
+12-04 23:29:51.632  1200  1934 D SemGameManager: getGMSBinder(), successful: true
+12-04 23:29:51.632  1200  1934 D SemGameManager: isGamePackage(), pkgName=com.google.android.gms
+12-04 23:29:51.632  1200  1934 D SemGameManager: getGMSBinder(), begin
+12-04 23:29:51.633  1200  1934 D SemGameManager: getGMSBinder(), successful: true
+12-04 23:29:51.633  1200  1934 D GameManagerService: identifyGamePackage. com.google.android.gms, mCurrentUserId: 0,
+callerUserId: 0
+12-04 23:29:51.633  1200  1934 D PkgDataHelper: getGamePkgData(). com.google.android.gms
+12-04 23:29:51.640  1200  1934 D GameManagerService: noteResumeComponent(), received resumed-component:
+com.google.android.gms
+12-04 23:29:51.640  1200  1934 I GameSDK@LifeCycle: noteResumeComponent(): package name  : com.google.android.gms
+12-04 23:29:51.692 20932 20932 W PackageManager: Failure retrieving resources for com.bukukoperasi.tingwe: Drawable
+com.bukukoperasi.tingwe:mipmap/ic_launcher with resource ID #0x7f0e0000
+12-04 23:29:51.869 20932 20932 I Auth.Api.Credentials: (REDACTED) [GoogleSignIn_flowRunner] Flow step started: %s.
+12-04 23:29:51.883  1200 15027 V WindowManager: Changing focus from null to Window{e425b2e u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity} displayId=0
+Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:567
+com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:6316
+com.android.server.wm.WindowManagerService.addWindow:1965 com.android.server.wm.Session.addToDisplayAsUser:182
+12-04 23:29:51.886 30285 17886 I Auth.Api.Credentials: [VerifyCallerOperation] Operation started. [CONTEXT
+service_id=179 ]
+12-04 23:29:51.905  1200 10354 D WindowManager: isScreenshotDisabledLocked - win: Window{40f14e1 u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}
+12-04 23:29:51.911 30285 23393 I Auth.Api.Credentials: (REDACTED) [VerifyCallerOperation] Operation succeeded with
+result: %s.
+12-04 23:29:51.914  1200 15027 V WindowManager: Relayout Window{e425b2e u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}:
+viewVisibility=0 req=683x0
+12-04 23:29:51.919  1200 15027 D WindowManager: isScreenshotDisabledLocked - win: Window{e425b2e u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}
+12-04 23:29:51.922  1200 15027 D WindowManager: makeSurface duration=3
+name=com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity$_20932
+12-04 23:29:51.936  1200 15027 D WindowManager: finishDrawingWindow: Window{e425b2e u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}
+mDrawState=DRAW_PENDING
+12-04 23:29:51.941  1200 15027 V WindowManager: Relayout Window{40f14e1 u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}:
+viewVisibility=0 req=683x0
+12-04 23:29:51.944  1200 15027 D WindowManager: isScreenshotDisabledLocked - win: Window{40f14e1 u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}
+12-04 23:29:51.948  1200 15027 D WindowManager: makeSurface duration=4
+name=com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity$_20932
+12-04 23:29:51.956  1200 10354 D WindowManager: finishDrawingWindow: Window{40f14e1 u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}
+mDrawState=DRAW_PENDING
+12-04 23:29:51.961  1200  1936 D PkgPredictorService: pkg:com.google.android.gms
+activity:com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity thisTime:577
+12-04 23:29:51.961  1200  1936 D ActivityTaskManager: finishFixedRotationTransform, r=ActivityRecord{81402e7 u0
+com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity t9166},
+caller=com.android.server.wm.WindowToken.finishFixedRotationTransform:664
+com.android.server.wm.DisplayContent$FixedRotationTransitionListener.onAppTransitionFinishedLocked:7025
+com.android.server.wm.AppTransition.notifyAppTransitionFinishedLocked:552
+com.android.server.wm.ActivityRecord.onAnimationFinished:7164
+com.android.server.wm.ActivityRecord.postApplyAnimation:5013
+12-04 23:29:51.961 20932 20932 I Auth.Api.Credentials: (REDACTED) [GoogleSignIn_flowRunner] Flow step completed: %s;
+successful=%s.
+12-04 23:29:51.961 20932 20932 I Auth.Api.Credentials: (REDACTED) [GoogleSignIn_flowRunner] Flow step started: %s.
+12-04 23:29:51.963  1200  1936 I WindowManager: Reparenting to leash, surface=Surface(name=e425b2e
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity)/@0x8fd00c7,
+leashParent=Surface(name=ActivityRecord{81402e7 u0
+com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity t9166})/@0xae026f4
+12-04 23:29:51.965  1200  1936 D WindowManager: makeSurface duration=2 leash=Surface(name=Surface(name=e425b2e
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity)/@0x8fd00c7
+- animation-leash)/@0x2071e1d
+12-04 23:29:51.968  1200  1936 D ActivityTaskManager: finishFixedRotationTransform, r=ActivityRecord{81402e7 u0
+com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity t9166},
+caller=com.android.server.wm.WindowToken.finishFixedRotationTransform:664
+com.android.server.wm.DisplayContent$FixedRotationTransitionListener.onAppTransitionFinishedLocked:7025
+com.android.server.wm.AppTransition.notifyAppTransitionFinishedLocked:552
+com.android.server.wm.DisplayContent.handleAnimatingStoppedAndTransition:5836
+com.android.server.wm.RootWindowContainer.checkAppTransitionReady:1266
+12-04 23:29:52.073  1200  2094 D ArtManagerInternalImpl: /data/misc/iorapd/com.google.android.gms/264831022/com.google.
+android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-04 23:29:52.082  1200  2094 I ActivityTaskManager: Displayed
+com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity: +577ms
+12-04 23:29:52.082  1200  2094 I Pageboost: Launch time gathered : pid 20932 com.google.android.gms 577
+12-04 23:29:52.125  1200 15027 V WindowManager: Relayout Window{e425b2e u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}:
+viewVisibility=0 req=683x307
+12-04 23:29:52.132  1200 15027 I WindowManager: Cancelling animation restarting=true,
+leash=Surface(name=Surface(name=e425b2e
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity)/@0x8fd00c7
+- animation-leash)/@0x2071e1d
+12-04 23:29:52.132  1200 15027 I WindowManager: Reparenting to original parent: Surface(name=ActivityRecord{81402e7 u0
+com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity t9166})/@0xae026f4, destroy=false,
+surface=Surface(name=e425b2e
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity)/@0x8fd00c7
+12-04 23:29:52.133  1200 15027 I WindowManager: Reparenting to leash, surface=Surface(name=e425b2e
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity)/@0x8fd00c7,
+leashParent=Surface(name=ActivityRecord{81402e7 u0
+com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity t9166})/@0xae026f4
+12-04 23:29:52.135  1200 15027 D WindowManager: makeSurface duration=2 leash=Surface(name=Surface(name=e425b2e
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity)/@0x8fd00c7
+- animation-leash)/@0xe553524
+12-04 23:29:52.198  1200 10354 D WindowManager: finishDrawingWindow: Window{e425b2e u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}
+mDrawState=HAS_DRAWN
+12-04 23:29:52.203 20932 20932 V InputMethodManager: Starting input: tba=com.google.android.gms ic=null mNaviBarColor
+-16711423 mIsGetNaviBarColorSuccess true , NavVisible : true , NavTrans : false
+12-04 23:29:52.216  1200  1301 V WindowManager: Relayout Window{40f14e1 u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}:
+viewVisibility=0 req=683x0
+12-04 23:29:52.231  1200  1301 D WindowManager: finishDrawingWindow: Window{40f14e1 u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}
+mDrawState=HAS_DRAWN
+12-04 23:29:52.495  1200 15027 V WindowManager: Relayout Window{e425b2e u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}:
+viewVisibility=0 req=683x801
+12-04 23:29:52.499  1200 15027 I WindowManager: Cancelling animation restarting=true,
+leash=Surface(name=Surface(name=e425b2e
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity)/@0x8fd00c7
+- animation-leash)/@0xe553524
+12-04 23:29:52.499  1200 15027 I WindowManager: Reparenting to original parent: Surface(name=ActivityRecord{81402e7 u0
+com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity t9166})/@0xae026f4, destroy=false,
+surface=Surface(name=e425b2e
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity)/@0x8fd00c7
+12-04 23:29:52.500  1200 15027 I WindowManager: Reparenting to leash, surface=Surface(name=e425b2e
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity)/@0x8fd00c7,
+leashParent=Surface(name=ActivityRecord{81402e7 u0
+com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity t9166})/@0xae026f4
+12-04 23:29:52.501  1200 15027 D WindowManager: makeSurface duration=1 leash=Surface(name=Surface(name=e425b2e
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity)/@0x8fd00c7
+- animation-leash)/@0x81eb0a8
+12-04 23:29:52.913  1200  1936 I WindowManager: Reparenting to original parent: Surface(name=ActivityRecord{81402e7 u0
+com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity t9166})/@0xae026f4, destroy=true,
+surface=Surface(name=e425b2e
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity)/@0x8fd00c7
+12-04 23:29:54.614 20932 20932 I Auth.Api.Credentials: (REDACTED) [GoogleSignIn_flowRunner] Flow step completed: %s;
+successful=%s.
+12-04 23:29:54.614 20932 20932 I Auth.Api.Credentials: (REDACTED) [GoogleSignIn_flowRunner] Flow step started: %s.
+12-04 23:29:54.619 20932 20932 I Auth.Api.Credentials: (REDACTED) [AccountReauth_flowRunner] Flow step started: %s.
+12-04 23:29:55.020  1030  1030 I keystore: !@ reading blob
+user_0/10105_USRPKEY_auth_account:lst:darklaunch:1f1b2c9e+]4ad1+]49f2+]9542+]00fd018102a1
+12-04 23:29:55.052  1030  1030 I keystore: !@ reading blob
+user_0/10105_USRPKEY_auth_account:lst:darklaunch:1f1b2c9e+]4ad1+]49f2+]9542+]00fd018102a1
+12-04 23:29:55.070  1030  1030 I keystore: !@ reading blob
+user_0/10105_USRCERT_auth_account:lst:darklaunch:1f1b2c9e+]4ad1+]49f2+]9542+]00fd018102a1
+12-04 23:29:55.076  1030  1030 I keystore: !@ reading blob
+user_0/10105_CACERT_auth_account:lst:darklaunch:1f1b2c9e+]4ad1+]49f2+]9542+]00fd018102a1
+12-04 23:29:55.087   581   581 E audit   : type=1400 audit(1796401795.085:82376498): avc:  denied  { write } for
+pid=31900 comm="ThreadPoolForeg" name="traced_producer" dev="tmpfs" ino=19416 scontext=u:r:gmscore_app:s0:c512,c768
+tcontext=u:object_r:traced_producer_socket:s0 tclass=sock_file permissive=0 SEPF_SM-A207F_11_0004 audit_filtered
+12-04 23:29:55.088  1030  1030 I keystore: !@ reading blob
+user_0/10105_USRPKEY_auth_account:lst:darklaunch:1f1b2c9e+]4ad1+]49f2+]9542+]00fd018102a1
+12-04 23:29:55.090  1030  1030 I keystore: !@ Start -
+USRPKEY_auth_account:lst:darklaunch:1f1b2c9e-4ad1-49f2-9542-00fd018102a1 from uid 10105 for uid 10105, isKnoxKey(0)
+12-04 23:29:55.091  1030  1030 I keystore: !@ reading blob
+user_0/10105_USRPKEY_auth_account:lst:darklaunch:1f1b2c9e+]4ad1+]49f2+]9542+]00fd018102a1
+12-04 23:29:56.281  1200  8158 D MARs:NoAppIconFilter: filter : app.revanced.android.gms(11)
+12-04 23:29:56.365 30285 30359 W Auth    : [GetTokenResponseHandler] Server returned error: This android application
+is not registered to use OAuth2.0, please confirm the package name and SHA-1 certificate fingerprint match what you
+registered in Google Developer Console. See https://developer.android.com/google/auth/http-auth.html#Register for more
+information. Common fixes include checking that the app is signed with the registered key, and that applicationId and
+applicationIdSuffix are set to appropriate values in Android Studio. [CONTEXT service_id=343 ]
+12-04 23:29:56.381 20932 20932 I Auth.Api.Credentials: (REDACTED) [AccountReauth_flowRunner] Flow step completed: %s;
+successful=%s.
+12-04 23:29:56.387 20932 20932 W Auth.Api.Credentials: [AccountReauth_flowRunner] Flow failed. [CONTEXT service_id=68 ]
+12-04 23:29:56.387 20932 20932 W Auth.Api.Credentials: cuce: [8] Unknown error [status=UNREGISTERED_ON_API_CONSOLE].
+12-04 23:29:56.387 20932 20932 W Auth.Api.Credentials:  at cucd.a(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):11)
+12-04 23:29:56.387 20932 20932 W Auth.Api.Credentials:  at cucf.g(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):10)
+12-04 23:29:56.387 20932 20932 W Auth.Api.Credentials:  at aowc.call(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):157)
+12-04 23:29:56.387 20932 20932 W Auth.Api.Credentials:  at java.util.concurrent.FutureTask.run(FutureTask.java:266)
+12-04 23:29:56.387 20932 20932 W Auth.Api.Credentials:  at bpyd.d(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):50)
+12-04 23:29:56.387 20932 20932 W Auth.Api.Credentials:  at bpyd.c(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):5)
+12-04 23:29:56.387 20932 20932 W Auth.Api.Credentials:  at bpyd.run(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):32)
+12-04 23:29:56.387 20932 20932 W Auth.Api.Credentials:  at
+java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-04 23:29:56.387 20932 20932 W Auth.Api.Credentials:  at
+java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-04 23:29:56.387 20932 20932 W Auth.Api.Credentials:  at bqeg.run(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):8)
+12-04 23:29:56.387 20932 20932 W Auth.Api.Credentials:  at java.lang.Thread.run(Thread.java:923)
+12-04 23:29:56.391 20932 20932 I Auth.Api.Credentials: (REDACTED) [GoogleSignIn_flowRunner] Flow step completed: %s;
+successful=%s.
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials: [GoogleSignIn_flowRunner] Flow failed. [CONTEXT service_id=68 ]
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials: cuce: [16] Account reauth failed.
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at cucd.a(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):11)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at cucf.g(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):10)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at cuda.k(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):1)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at alle.kt(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):21)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at cufk.kt(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):15)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at phi.c(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):28)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at phi.it(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):50)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at phi.l(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):15)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at cufl.l(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):7)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at phe.run(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):15)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at android.os.Handler.handleCallback(Handler.java:938)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at android.os.Handler.dispatchMessage(Handler.java:99)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at android.os.Looper.loop(Looper.java:246)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at android.app.ActivityThread.main(ActivityThread.java:8653)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at java.lang.reflect.Method.invoke(Native Method)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at
+com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:602)
+12-04 23:29:56.399 20932 20932 W Auth.Api.Credentials:  at
+com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1130)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials: [GoogleSignInChimeraActivity] Activity finished with error.
+[CONTEXT service_id=363 ]
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials: cuce: [16] Account reauth failed.
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at cucd.a(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):11)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at cucf.g(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):10)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at cuda.k(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):1)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at alle.kt(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):21)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at cufk.kt(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):15)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at phi.c(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):28)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at phi.it(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):50)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at phi.l(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):15)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at cufl.l(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):7)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at phe.run(:com.google.android.gms@264831022@26.48.31
+(150400-1032908445):15)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at android.os.Handler.handleCallback(Handler.java:938)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at android.os.Handler.dispatchMessage(Handler.java:99)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at android.os.Looper.loop(Looper.java:246)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at android.app.ActivityThread.main(ActivityThread.java:8653)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at java.lang.reflect.Method.invoke(Native Method)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at
+com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:602)
+12-04 23:29:56.401 20932 20932 W Auth.Api.Credentials:  at
+com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1130)
+12-04 23:29:56.425  1200  1934 D GameManagerService: notePauseComponent(), received paused-component:
+com.google.android.gms
+12-04 23:29:56.426  1200 15027 D MARsPolicyManager: onPackageResumedFG pkgName = com.bukukoperasi.tingwe, userId = 0
+12-04 23:29:56.443  1200 15027 V WindowManager: Changing focus from Window{e425b2e u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity} to
+Window{5a53f46 u0 com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity} displayId=0
+Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:567
+com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:6316
+com.android.server.wm.DisplayContent.setFocusedApp:6775
+com.android.server.wm.ActivityTaskManagerService.setResumedActivityUncheckLocked:6725
+12-04 23:29:56.450  1200 15027 D WindowManager: rotationForOrientation, orientationSource=ActivityRecord{c5da8d0 u0
+com.bukukoperasi.tingwe/com.example.MainActivity t9166}
+12-04 23:29:56.455  1200 15027 D MARsPolicyManager: onPackageResumedFG pkgName = com.bukukoperasi.tingwe, userId = 0
+12-04 23:29:56.469  1200 15027 I WindowManager: Reparenting to leash, surface=Surface(name=e425b2e
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity)/@0x8fd00c7,
+leashParent=Surface(name=ActivityRecord{81402e7 u0
+com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity t9166})/@0xae026f4
+12-04 23:29:56.471  1200 15027 D WindowManager: makeSurface duration=1 leash=Surface(name=Surface(name=e425b2e
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity)/@0x8fd00c7
+- animation-leash)/@0x79fa308
+12-04 23:29:56.475  1200 15027 V WindowManager: Setting visibility of Window{e425b2e u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}: false,
+caller=com.android.server.wm.WindowContainer.sendAppVisibilityToClients:1004
+com.android.server.wm.ActivityRecord.setClientVisible:6391
+com.android.server.wm.ActivityRecord.postApplyAnimation:5029
+com.android.server.wm.ActivityRecord.commitVisibility:4995
+com.android.server.wm.AppTransitionController.handleClosingApps:674
+12-04 23:29:56.475  1200 15027 V WindowManager: Setting visibility of Window{40f14e1 u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}: false,
+caller=com.android.server.wm.WindowContainer.sendAppVisibilityToClients:1004
+com.android.server.wm.ActivityRecord.setClientVisible:6391
+com.android.server.wm.ActivityRecord.postApplyAnimation:5029
+com.android.server.wm.ActivityRecord.commitVisibility:4995
+com.android.server.wm.AppTransitionController.handleClosingApps:674
+12-04 23:29:56.477  1200 15027 D ActivityTaskManager: finishFixedRotationTransform, r=ActivityRecord{ecf906e u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity t9166},
+caller=com.android.server.wm.WindowToken.finishFixedRotationTransform:664
+com.android.server.wm.DisplayContent$FixedRotationTransitionListener.onAppTransitionFinishedLocked:7025
+com.android.server.wm.AppTransition.notifyAppTransitionFinishedLocked:552
+com.android.server.wm.DisplayContent.handleAnimatingStoppedAndTransition:5836
+com.android.server.wm.RootWindowContainer.checkAppTransitionReady:1266
+12-04 23:29:56.496  1200  1934 V ActivityManager: Changed top to 10528,ProcessRecord{da51a5d
+14641:com.bukukoperasi.tingwe/u0a528}
+12-04 23:29:56.519  1200  1930 D SehCodecSolutionService: Update top [com.bukukoperasi.tingwe]
+12-04 23:29:56.522 14641 14641 W Auth    : Google Sign-In flow cancelled or dismissed: activity is cancelled by the
+user.
+12-04 23:29:56.522 14641 14641 W Auth    : androidx.credentials.exceptions.GetCredentialCancellationException:
+activity is cancelled by the user.
+12-04 23:29:56.522 14641 14641 W Auth    :      at androidx.credentials.playservices.controllers.CredentialProviderControll
+er$Companion.maybeReportErrorResultCodeGet(CredentialProviderController.kt:108)
+12-04 23:29:56.522 14641 14641 W Auth    :      at
+androidx.credentials.playservices.controllers.CredentialProviderController.maybeReportErrorResultCodeGet(Unknown
+Source:2)
+12-04 23:29:56.522 14641 14641 W Auth    :      at androidx.credentials.playservices.controllers.GetSignInIntent.Credential
+ProviderGetSignInIntentController.handleResponse$credentials_play_services_auth_release(CredentialProviderGetSignInInte
+ntController.kt:215)
+12-04 23:29:56.522 14641 14641 W Auth    :      at androidx.credentials.playservices.controllers.GetSignInIntent.Credential
+ProviderGetSignInIntentController$resultReceiver$1.onReceiveResult(CredentialProviderGetSignInIntentController.kt:89)
+12-04 23:29:56.522 14641 14641 W Auth    :      at android.os.ResultReceiver$MyRunnable.run(ResultReceiver.java:50)
+12-04 23:29:56.522 14641 14641 W Auth    :      at android.os.Handler.handleCallback(Handler.java:938)
+12-04 23:29:56.522 14641 14641 W Auth    :      at android.os.Handler.dispatchMessage(Handler.java:99)
+12-04 23:29:56.522 14641 14641 W Auth    :      at android.os.Looper.loop(Looper.java:246)
+12-04 23:29:56.522 14641 14641 W Auth    :      at android.app.ActivityThread.main(ActivityThread.java:8653)
+12-04 23:29:56.522 14641 14641 W Auth    :      at java.lang.reflect.Method.invoke(Native Method)
+12-04 23:29:56.522 14641 14641 W Auth    :      at
+com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:602)
+12-04 23:29:56.522 14641 14641 W Auth    :      at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1130)
+12-04 23:29:56.574  1200  1301 I WindowManager: Destroying surface Surface(name=com.google.android.gms/com.google.andro
+id.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity$_20932)/@0xe50c88d called by
+com.android.server.wm.WindowStateAnimator.destroySurface:1794
+com.android.server.wm.WindowStateAnimator.destroySurfaceLocked:765
+com.android.server.wm.WindowState.removeImmediately:2679 com.android.server.wm.WindowState.removeIfPossible:2844
+com.android.server.wm.WindowState.removeIfPossible:2702 com.android.server.wm.WindowManagerService.removeWindow:2190
+com.android.server.wm.Session.remove:199 android.view.IWindowSession$Stub.onTransact:820
+12-04 23:29:56.585  1200  1301 V WindowManager: Changing focus from Window{5a53f46 u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity} to null displayId=0
+Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:567
+com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:6316
+com.android.server.wm.WindowState.removeIfPossible:2853 com.android.server.wm.WindowState.removeIfPossible:2702
+12-04 23:29:56.606  1200  1301 D WindowManager: isScreenshotDisabledLocked - win: Window{40f14e1 u0
+com.google.android.gms/com.google.android.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity}
+12-04 23:29:56.607  1200  1301 I WindowManager: Destroying surface Surface(name=com.google.android.gms/com.google.andro
+id.gms.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity$_20932)/@0x5a69e called by
+com.android.server.wm.WindowStateAnimator.destroySurface:1794
+com.android.server.wm.WindowStateAnimator.destroySurfaceLocked:765
+com.android.server.wm.WindowState.removeImmediately:2679 com.android.server.wm.WindowState.removeIfPossible:2844
+com.android.server.wm.WindowState.removeIfPossible:2702 com.android.server.wm.WindowManagerService.removeWindow:2190
+com.android.server.wm.Session.remove:199 android.view.IWindowSession$Stub.onTransact:820
+12-04 23:29:56.621  1200  1301 I ActivityTaskManager: Removing activity ActivityRecord{81402e7 u0
+com.google.android.gms/.auth.api.credentials.assistedsignin.ui.GoogleSignInActivity t9166 f}}(activityDestroyed)  from
+stack callers=com.android.server.wm.ActivityRecord.destroyed:3608
+com.android.server.wm.ActivityTaskManagerService.activityDestroyed:2643
+android.app.IActivityTaskManager$Stub.onTransact:2232 android.os.Binder.execTransactInternal:1195
+android.os.Binder.execTransact:1159
+12-04 23:29:56.629  1200 15027 D MARsPolicyManager: onPackageResumedFG pkgName = com.bukukoperasi.tingwe, userId = 0
+12-04 23:29:56.632  1200 15027 V WindowManager: Changing focus from null to Window{c76df10 u0
+com.bukukoperasi.tingwe/com.example.MainActivity} displayId=0
+Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:567
+com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:6316
+com.android.server.wm.DisplayContent.setFocusedApp:6775
+com.android.server.wm.ActivityTaskManagerService.setResumedActivityUncheckLocked:6725
+12-04 23:29:56.640  1200 15027 D WindowManager: rotationForOrientation, orientationSource=ActivityRecord{c5da8d0 u0
+com.bukukoperasi.tingwe/com.example.MainActivity t9166}
+12-04 23:29:56.645  1200 15027 D MARsPolicyManager: onPackageResumedFG pkgName = com.bukukoperasi.tingwe, userId = 0
+12-04 23:29:56.662  1200 15027 I WindowManager: Reparenting to leash, surface=Surface(name=ActivityRecord{ecf906e u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity t9166})/@0x65b8c6f,
+leashParent=Surface(name=Task=9166)/@0xda45b71
+12-04 23:29:56.664  1200 15027 D WindowManager: makeSurface duration=1
+leash=Surface(name=Surface(name=ActivityRecord{ecf906e u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity t9166})/@0x65b8c6f -
+animation-leash)/@0x69ecd7c
+12-04 23:29:56.675  1200  1934 D SemGameManager: getGMSBinder(), begin
+12-04 23:29:56.676  1200  1934 D SemGameManager: getGMSBinder(), successful: true
+12-04 23:29:56.676  1200  1934 D SemGameManager: isGamePackage(), pkgName=com.bukukoperasi.tingwe
+12-04 23:29:56.676  1200  1934 D SemGameManager: getGMSBinder(), begin
+12-04 23:29:56.676  1200  1934 D SemGameManager: getGMSBinder(), successful: true
+12-04 23:29:56.676  1200  1934 D GameManagerService: identifyGamePackage. com.bukukoperasi.tingwe, mCurrentUserId: 0,
+callerUserId: 0
+12-04 23:29:56.676  1200  1934 D PkgDataHelper: getGamePkgData(). com.bukukoperasi.tingwe
+12-04 23:29:56.689  1200  1934 D GameManagerService: noteResumeComponent(), received resumed-component:
+com.bukukoperasi.tingwe
+12-04 23:29:56.689  1200  6992 D GameManagerService: onLooperPrepared(), msg: MSG_APP_RESUME, resumeComponent:
+ComponentInfo{com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity}
+12-04 23:29:56.689  1200  1934 I GameSDK@LifeCycle: noteResumeComponent(): package name  : com.bukukoperasi.tingwe
+12-04 23:29:56.693  1200 15027 V WindowManager: removeIfPossible 2, Window{5a53f46 u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity}: mAnimatingExit=true
+caller=com.android.server.wm.WindowState.removeIfPossible:2702
+com.android.server.wm.WindowManagerService.removeWindow:2190 com.android.server.wm.Session.remove:199
+android.view.IWindowSession$Stub.onTransact:820 com.android.server.wm.Session.onTransact:145
+12-04 23:29:56.701  1200 15089 I ActivityTaskManager: Removing activity ActivityRecord{ecf906e u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity t9166 f}}(activityDestroyed)  from stack
+callers=com.android.server.wm.ActivityRecord.destroyed:3608
+com.android.server.wm.ActivityTaskManagerService.activityDestroyed:2643
+android.app.IActivityTaskManager$Stub.onTransact:2232 android.os.Binder.execTransactInternal:1195
+android.os.Binder.execTransact:1159
+12-04 23:29:56.710  1200  1301 V WindowManager: Relayout Window{c76df10 u0
+com.bukukoperasi.tingwe/com.example.MainActivity}: viewVisibility=0 req=720x1560
+12-04 23:29:56.724 14641 14641 V InputMethodManager: Starting input: tba=com.bukukoperasi.tingwe ic=null mNaviBarColor
+0 mIsGetNaviBarColorSuccess true , NavVisible : true , NavTrans : false
+12-04 23:29:56.744  1200  1934 D GameManagerService: notePauseComponent(), received paused-component:
+com.bukukoperasi.tingwe
+12-04 23:29:56.813  1200  1936 I WindowManager: Reparenting to original parent: Surface(name=Task=9166)/@0xda45b71,
+destroy=true, surface=Surface(name=ActivityRecord{ecf906e u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity t9166})/@0x65b8c6f
+12-04 23:29:56.819  1200  1936 V WindowManager: Setting visibility of Window{5a53f46 u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity EXITING}: false,
+caller=com.android.server.wm.WindowContainer.sendAppVisibilityToClients:1004
+com.android.server.wm.ActivityRecord.setClientVisible:6391
+com.android.server.wm.ActivityRecord.onAnimationFinished:7143
+com.android.server.wm.-$$Lambda$dwJG8BAnLlvKNGuDY9U3-haNY4M.onAnimationFinished:2
+com.android.server.wm.SurfaceAnimator.lambda$getFinishedCallback$0$SurfaceAnimator:112
+12-04 23:29:56.824  1200  1936 E WindowManager: win=Window{5a53f46 u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity EXITING} destroySurfaces: appStopped=false
+win.mWindowRemovalAllowed=true win.mRemoveOnExit=true win.mViewVisibility=0
+caller=com.android.server.wm.ActivityRecord.destroySurfaces:5251
+com.android.server.wm.ActivityRecord.destroySurfaces:5232 com.android.server.wm.WindowState.onExitAnimationDone:5637
+com.android.server.wm.-$$Lambda$01bPtngJg5AqEoOWfW3rWfV7MH4.accept:2 java.util.ArrayList.forEach:1262
+com.android.server.wm.ActivityRecord.onAnimationFinished:7162
+com.android.server.wm.-$$Lambda$dwJG8BAnLlvKNGuDY9U3-haNY4M.onAnimationFinished:2
+12-04 23:29:56.825  1200  1936 I WindowManager: Destroying surface
+Surface(name=com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity$_14641)/@0x26ccbfe called by
+com.android.server.wm.WindowStateAnimator.destroySurface:1794
+com.android.server.wm.WindowStateAnimator.destroySurfaceLocked:765
+com.android.server.wm.WindowState.destroySurfaceUnchecked:3932 com.android.server.wm.WindowState.destroySurface:3906
+com.android.server.wm.ActivityRecord.destroySurfaces:5251 com.android.server.wm.ActivityRecord.destroySurfaces:5232
+com.android.server.wm.WindowState.onExitAnimationDone:5637
+com.android.server.wm.-$$Lambda$01bPtngJg5AqEoOWfW3rWfV7MH4.accept:2
+12-04 23:29:56.826  1200  1936 D WindowManager: isScreenshotDisabledLocked - win: Window{5a53f46 u0
+com.bukukoperasi.tingwe/androidx.credentials.playservices.HiddenActivity}
+12-04 23:29:56.832  1200  1936 D ActivityTaskManager: finishFixedRotationTransform, r=ActivityRecord{c5da8d0 u0
+com.bukukoperasi.tingwe/com.example.MainActivity t9166},
+caller=com.android.server.wm.WindowToken.finishFixedRotationTransform:664
+com.android.server.wm.DisplayContent$FixedRotationTransitionListener.onAppTransitionFinishedLocked:7025
+com.android.server.wm.AppTransition.notifyAppTransitionFinishedLocked:552
+com.android.server.wm.DisplayContent.handleAnimatingStoppedAndTransition:5836
+com.android.server.wm.RootWindowContainer.checkAppTransitionReady:1266
+12-04 23:29:56.894  1200  1934 D GameManagerService: noteResumeComponent(), received resumed-component:
+com.bukukoperasi.tingwe
+12-04 23:29:56.895  1200  6992 D GameManagerService: onLooperPrepared(), msg: MSG_APP_RESUME, resumeComponent:
+ComponentInfo{com.bukukoperasi.tingwe/com.example.MainActivity}
+12-04 23:29:56.895  1200  1934 I GameSDK@LifeCycle: noteResumeComponent(): package name  : com.bukukoperasi.tingwe
+12-
