@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -72,6 +73,7 @@ import androidx.credentials.CredentialManager
 import com.example.BuildConfig
 import com.example.R
 import com.example.auth.attemptAutoSignIn
+import com.example.auth.buildLoginDiagnostics
 import com.example.auth.onGoogleSignInClicked
 import kotlinx.coroutines.launch
 
@@ -83,22 +85,17 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     var isLoading by remember { mutableStateOf(false) }
-    var isCheckingSession by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showErrorDialog by remember { mutableStateOf(false) }
     var errorTriggerCount by remember { mutableIntStateOf(0) }
+    var showDiagnosticsDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
-            onAuthSuccess = {
-                isCheckingSession = false
-                onAuthSuccess()
-            },
-            onUnauthenticated = {
-                isCheckingSession = false
-            },
+            onAuthSuccess = onAuthSuccess,
+            onUnauthenticated = {},
             scope = scope
         )
     }
@@ -115,12 +112,10 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
         }
     }
 
-    val copyErrorToClipboard = { text: String ->
+    val copyToClipboard = { text: String ->
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("Info Error Login", text))
-        scope.launch {
-            snackbarHostState.showSnackbar("Detail error disalin ke clipboard.")
-        }
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Info Diagnostik Login", text))
+        Toast.makeText(context, "Disalin ke clipboard.", Toast.LENGTH_SHORT).show()
     }
 
     if (showErrorDialog && errorMessage != null) {
@@ -148,8 +143,44 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { copyErrorToClipboard(errorMessage!!) }) {
+                TextButton(onClick = { copyToClipboard(errorMessage!!) }) {
                     Text("Salin Detail")
+                }
+            }
+        )
+    }
+
+    if (showDiagnosticsDialog) {
+        val diagnosticsText = remember(context) {
+            "Versi: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n" +
+                buildLoginDiagnostics(context)
+        }
+        AlertDialog(
+            onDismissRequest = { showDiagnosticsDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.Info,
+                    contentDescription = "Diagnostik login",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = { Text("Status Konfigurasi Login") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        text = diagnosticsText,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDiagnosticsDialog = false }) {
+                    Text("Tutup")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { copyToClipboard(diagnosticsText) }) {
+                    Text("Salin Info")
                 }
             }
         )
@@ -305,7 +336,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                                 horizontalArrangement = Arrangement.End,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                TextButton(onClick = { copyErrorToClipboard(errorMessage!!) }) {
+                                TextButton(onClick = { copyToClipboard(errorMessage!!) }) {
                                     Icon(
                                         imageVector = Icons.Filled.ContentCopy,
                                         contentDescription = null,
@@ -349,7 +380,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                             }
                         )
                     },
-                    enabled = !isLoading && !isCheckingSession,
+                    enabled = !isLoading,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -360,7 +391,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         .height(54.dp)
                         .testTag("google_sign_in_button")
                 ) {
-                    if (isLoading || isCheckingSession) {
+                    if (isLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(22.dp),
                             color = MaterialTheme.colorScheme.onPrimary,
@@ -368,7 +399,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = if (isCheckingSession) "Memeriksa Sesi..." else "Menghubungkan Akun...",
+                            text = "Menghubungkan Akun...",
                             style = MaterialTheme.typography.labelLarge
                         )
                     } else {
@@ -386,12 +417,21 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     }
                 }
 
-                Text(
-                    text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) • ${context.packageName}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    textAlign = TextAlign.Center
-                )
+                TextButton(
+                    onClick = { showDiagnosticsDialog = true },
+                    modifier = Modifier.testTag("auth_diagnostics_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Info,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Cek Status Login • v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
             }
         }
     }

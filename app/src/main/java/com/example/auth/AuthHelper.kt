@@ -26,13 +26,34 @@ import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
 
 private const val AUTH_TAG = "Auth"
+
+fun buildLoginDiagnostics(context: Context): String {
+    val firebaseReady = runCatching {
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            FirebaseApp.initializeApp(context)
+        }
+        FirebaseApp.getApps(context).isNotEmpty()
+    }.getOrDefault(false)
+    val webClientId = resolveDefaultWebClientId(context)
+    val sha1 = getAppFingerprint(context, "SHA-1") ?: "-"
+    val sha256 = getAppFingerprint(context, "SHA-256") ?: "-"
+    return buildString {
+        appendLine("Package: ${context.packageName}")
+        appendLine("Firebase Init: ${if (firebaseReady) "Aktif" else "Belum (google-services.json tidak termuat)"}")
+        appendLine("Web Client ID: ${if (webClientId != null) "Tersedia (${webClientId.take(18)}...)" else "KOSONG (default_web_client_id tidak ada)"}")
+        appendLine("SHA-1 APK: $sha1")
+        append("SHA-256 APK: $sha256")
+    }
+}
 
 fun attemptAutoSignIn(
     context: Context,
@@ -75,14 +96,19 @@ fun attemptAutoSignIn(
 
     scope.launch {
         try {
-            val activity = context.findActivity() ?: context
-            val credResponse = withTimeoutOrNull(4_000L) {
-                credentialManager.getCredential(activity, request)
-            }
-            val cred = credResponse?.credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+            val signedIn = withTimeoutOrNull(3_500L) {
+                val activity = context.findActivity() ?: context
+                val cred = credentialManager.getCredential(activity, request).credential
+                if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                    auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                    true
+                } else {
+                    false
+                }
+            } ?: false
+
+            if (signedIn) {
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -111,7 +137,8 @@ fun onGoogleSignInClicked(
     }.getOrElse { e ->
         onAuthError(
             "Firebase belum terinisialisasi pada APK ini.\n" +
-                "Pastikan app/google-services.json atau secret GOOGLE_SERVICES_JSON_BASE64 sudah benar saat build.\n" +
+                "Pastikan app/google-services.json atau secret GOOGLE_SERVICES_JSON_BASE64 sudah benar saat build.\n\n" +
+                "${buildLoginDiagnostics(context)}\n" +
                 "Detail: ${e.localizedMessage ?: e.javaClass.simpleName}"
         )
         return
@@ -119,12 +146,10 @@ fun onGoogleSignInClicked(
 
     val clientId = resolveDefaultWebClientId(context)
     if (clientId == null) {
-        val sha1 = getAppFingerprint(context, "SHA-1") ?: "-"
         onAuthError(
             "Konfigurasi Google Sign-In tidak ditemukan (default_web_client_id kosong).\n" +
-                "Pastikan di Firebase Console proyek memiliki OAuth Web Client (Google Sign-In aktif) lalu unduh ulang google-services.json.\n" +
-                "Package: ${context.packageName}\n" +
-                "SHA-1 APK: $sha1"
+                "Aktifkan Google Sign-In di Firebase Authentication lalu unduh ulang google-services.json.\n\n" +
+                buildLoginDiagnostics(context)
         )
         return
     }
@@ -141,60 +166,65 @@ fun onGoogleSignInClicked(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                withTimeout(25_000L) {
+                    auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                }
                 onAuthSuccess()
             } else {
-                onAuthError("Tipe kredensial tidak dikenali (${cred.type}).")
+                onAuthError("Tipe kredensial tidak dikenali (${cred.type}).\n\n${buildLoginDiagnostics(context)}")
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.errorMessage}", e)
-            val sha1 = getAppFingerprint(context, "SHA-1") ?: "-"
-            val sha256 = getAppFingerprint(context, "SHA-256") ?: "-"
             val detail = e.errorMessage?.toString()?.takeIf { it.isNotBlank() } ?: "Dibatalkan / RESULT_CANCELED"
             onAuthCancelled(
                 "Login Google dibatalkan atau ditolak oleh Google Play Services.\n" +
-                    "• Jika dialog akun langsung menutup atau Anda tidak membatalkan, pastikan SHA-1 & SHA-256 APK ini sudah ditambahkan ke Firebase Console (${context.packageName}) dan google-services.json terbaru dipakai saat build.\n" +
-                    "• Package: ${context.packageName}\n" +
-                    "• SHA-1 APK: $sha1\n" +
-                    "• SHA-256 APK: $sha256\n" +
-                    "• Detail: $detail"
+                    "Jika Anda tidak membatalkan dialog akun, pastikan SHA-1 & SHA-256 di bawah sudah ditambahkan ke Firebase Console (${context.packageName}) dan google-services.json terbaru dipakai saat build.\n\n" +
+                    "${buildLoginDiagnostics(context)}\n" +
+                    "Detail: $detail"
             )
         } catch (e: NoCredentialException) {
             Log.w(AUTH_TAG, "No Google credential available: ${e.errorMessage}", e)
-            val sha1 = getAppFingerprint(context, "SHA-1") ?: "-"
             onAuthError(
                 "Tidak ada akun Google yang dapat digunakan di perangkat ini atau konfigurasi OAuth ditolak.\n" +
-                    "• Pastikan ada akun Google aktif di perangkat dan SHA-1 APK sudah terdaftar di Firebase Console.\n" +
-                    "• Package: ${context.packageName}\n" +
-                    "• SHA-1 APK: $sha1\n" +
-                    "• Detail: ${e.errorMessage ?: e.localizedMessage ?: "NoCredentialException"}"
+                    "Pastikan sudah ada akun Google login di HP dan SHA-1 APK di bawah terdaftar di Firebase Console.\n\n" +
+                    "${buildLoginDiagnostics(context)}\n" +
+                    "Detail: ${e.errorMessage ?: e.localizedMessage ?: "NoCredentialException"}"
             )
         } catch (e: GetCredentialUnsupportedException) {
             Log.e(AUTH_TAG, "Credential Manager unsupported", e)
             onAuthError(
-                "Perangkat atau layanan Google Play Services belum mendukung Google Sign-In Credential Manager.\n" +
+                "Perangkat atau layanan Google Play Services belum mendukung Google Sign-In Credential Manager.\n\n" +
+                    "${buildLoginDiagnostics(context)}\n" +
                     "Detail: ${e.errorMessage ?: e.localizedMessage ?: "Unsupported"}"
             )
         } catch (e: GetCredentialException) {
             Log.e(AUTH_TAG, "Credential Manager error: ${e.type} / ${e.errorMessage}", e)
-            val sha1 = getAppFingerprint(context, "SHA-1") ?: "-"
             onAuthError(
-                "Gagal mengambil akun Google (${e.type.substringAfterLast('.')}).\n" +
-                    "• SHA-1 APK: $sha1\n" +
-                    "• Detail: ${e.errorMessage ?: e.localizedMessage ?: "Kesalahan Credential Manager"}"
+                "Gagal mengambil akun Google (${e.type.substringAfterLast('.')}).\n\n" +
+                    "${buildLoginDiagnostics(context)}\n" +
+                    "Detail: ${e.errorMessage ?: e.localizedMessage ?: "Kesalahan Credential Manager"}"
             )
         } catch (e: FirebaseAuthException) {
             Log.e(AUTH_TAG, "Firebase Auth error: ${e.errorCode}", e)
             onAuthError(
-                "Autentikasi Firebase gagal [${e.errorCode}].\n" +
+                "Autentikasi Firebase gagal [${e.errorCode}].\n\n" +
+                    "${buildLoginDiagnostics(context)}\n" +
                     "Detail: ${e.localizedMessage ?: "Kesalahan Firebase Auth"}"
+            )
+        } catch (e: TimeoutCancellationException) {
+            Log.e(AUTH_TAG, "Firebase sign-in timed out", e)
+            onAuthError(
+                "Koneksi ke server autentikasi Firebase habis waktu (timeout).\n" +
+                    "Periksa koneksi internet Anda lalu coba lagi.\n\n" +
+                    buildLoginDiagnostics(context)
             )
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
             Log.e(AUTH_TAG, "Google Sign-In failed", t)
             onAuthError(
-                "Gagal masuk dengan Google (${t.javaClass.simpleName}).\n" +
+                "Gagal masuk dengan Google (${t.javaClass.simpleName}).\n\n" +
+                    "${buildLoginDiagnostics(context)}\n" +
                     "Detail: ${t.localizedMessage ?: "Terjadi kesalahan tidak terduga"}"
             )
         }
