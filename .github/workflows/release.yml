@@ -139,8 +139,8 @@ jobs:
           PY
 
           if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ] && [ -n "${{ secrets.STORE_PASSWORD }}" ] && [ -n "${{ secrets.KEY_PASSWORD }}" ]; then
-            if ! keytool -list -keystore my-upload-key.jks -alias upload -storepass "${{ secrets.STORE_PASSWORD }}" >/dev/null 2>&1; then
-              echo "::error::my-upload-key.jks tidak bisa dibuka dengan STORE_PASSWORD atau alias 'upload'. Cek kembali secret KEYSTORE_BASE64 dan STORE_PASSWORD."
+            if ! KEYTOOL_OUT=$(keytool -list -keystore my-upload-key.jks -alias upload -storepass:env STORE_PASSWORD 2>&1); then
+              echo "::error::my-upload-key.jks tidak bisa dibuka dengan STORE_PASSWORD atau alias 'upload': $(echo "$KEYTOOL_OUT" | tr '\n' ' ')"
               exit 1
             fi
             echo "has_release_key=true" >> "$GITHUB_OUTPUT"
