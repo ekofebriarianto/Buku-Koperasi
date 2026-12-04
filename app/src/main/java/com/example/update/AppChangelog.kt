@@ -9,6 +9,14 @@ data class ChangelogRelease(
 object AppChangelog {
     val entries: List<ChangelogRelease> = listOf(
         ChangelogRelease(
+            versionName = "1.1.1",
+            releaseDate = "30 Nov 2026",
+            highlights = listOf(
+                "Pembaruan Application ID resmi menjadi com.bukukoperasi.tingwe untuk rilis APK/AAB.",
+                "Sinkronisasi ulang konfigurasi Firebase Auth, Firestore, dan AI Logic untuk ID paket baru."
+            )
+        ),
+        ChangelogRelease(
             versionName = "1.1.0",
             releaseDate = "29 Nov 2026",
             highlights = listOf(

@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada aplikasi **Buku Koperasi (Koperasi Eco-Tembakau Tingwe)** dicatat di file ini.
 
+## [1.1.1] - 2026-11-30
+### Perubahan & Pembaruan
+- **Identitas Aplikasi Resmi (`com.bukukoperasi.tingwe`)**: Memperbarui Application ID aplikasi menjadi `com.bukukoperasi.tingwe` untuk kesesuaian distribusi dan rilis GitHub/Play Store.
+- **Konfigurasi Firebase & App Check**: Mendaftarkan ulang paket `com.bukukoperasi.tingwe` pada layanan autentikasi Google Sign-In, Firestore, dan Firebase AI Logic.
+
 ## [1.1.0] - 2026-11-29
 ### Baru (What's New)
 - **In-App Update via GitHub Releases**: Pemeriksaan versi terbaru otomatis langsung dari aplikasi dengan catatan rilis (What's New) dan tombol unduh APK aman melalui browser.
