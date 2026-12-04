@@ -9,6 +9,15 @@ data class ChangelogRelease(
 object AppChangelog {
     val entries: List<ChangelogRelease> = listOf(
         ChangelogRelease(
+            versionName = "1.1.2",
+            releaseDate = "4 Des 2026",
+            highlights = listOf(
+                "Notifikasi detail (popup, Toast & kartu peringatan) saat login Google gagal beserta info SHA-1/SHA-256 APK.",
+                "Tombol Cek Status Login di layar masuk dan perbaikan agar cek sesi otomatis tidak menahan tombol login.",
+                "Perbaikan workflow rilis GitHub Actions dengan progres build yang lebih informatif."
+            )
+        ),
+        ChangelogRelease(
             versionName = "1.1.1",
             releaseDate = "30 Nov 2026",
             highlights = listOf(

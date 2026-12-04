@@ -2,6 +2,12 @@
 
 Semua perubahan penting pada aplikasi **Buku Koperasi (Koperasi Eco-Tembakau Tingwe)** dicatat di file ini.
 
+## [1.1.2] - 2026-12-04
+### Perbaikan & Peningkatan
+- **Notifikasi & Diagnostik Login Google**: Menampilkan popup dialog, Toast, dan kartu detail apabila proses masuk dengan Google gagal atau ditolak, lengkap dengan informasi SHA-1/SHA-256 APK dan status konfigurasi Firebase.
+- **Tombol Cek Status Login**: Menambahkan akses cek status konfigurasi dan sidik jari APK langsung di layar masuk tanpa terblokir oleh pengecekan sesi otomatis.
+- **Peningkatan Workflow Auto-Release**: Memperbarui GitHub Actions ke runtime Node 24 serta menampilkan progres verifikasi secret dan kompilasi APK/AAB secara bertahap.
+
 ## [1.1.1] - 2026-11-30
 ### Perubahan & Pembaruan
 - **Identitas Aplikasi Resmi (`com.bukukoperasi.tingwe`)**: Memperbarui Application ID aplikasi menjadi `com.bukukoperasi.tingwe` untuk kesesuaian distribusi dan rilis GitHub/Play Store.
