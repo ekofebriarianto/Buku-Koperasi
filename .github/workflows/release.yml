@@ -74,7 +74,7 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Decode Firebase & Signing secrets if configured
+      - name: Verify & decode Firebase & Signing secrets
         id: signing
         if: steps.check_release.outputs.exists == 'false' || github.event_name == 'workflow_dispatch'
         env:
@@ -83,7 +83,8 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          python3 - <<'PY'
+          echo "1/4 Memeriksa google-services.json..."
+          python3 -u - <<'PY'
           import base64, binascii, json, os, re, sys
 
           gs_secret = os.environ.get("GOOGLE_SERVICES_JSON_BASE64", "").lstrip("\ufeff").strip()
@@ -112,6 +113,7 @@ jobs:
               print(f"::error::app/google-services.json tidak valid JSON ({e}). Pastikan secret GOOGLE_SERVICES_JSON_BASE64 berisi file google-services.json asli.")
               sys.exit(1)
 
+          print("2/4 Memverifikasi package com.bukukoperasi.tingwe di google-services.json...")
           clients = data.get("client", [])
           pkg_client = next(
               (c for c in clients if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.bukukoperasi.tingwe"),
@@ -125,6 +127,7 @@ jobs:
           if not has_web_client:
               print("::warning::oauth_client client_type 3 (Web Client ID / default_web_client_id) belum ada di google-services.json untuk com.bukukoperasi.tingwe.")
 
+          print("3/4 Memeriksa KEYSTORE_BASE64...")
           ks_secret = os.environ.get("KEYSTORE_BASE64", "").lstrip("\ufeff").strip()
           if ks_secret:
               cleaned_ks = re.sub(r"\s+", "", ks_secret)
@@ -138,31 +141,56 @@ jobs:
                   f.write(ks_bytes)
           PY
 
+          echo "4/4 Memverifikasi keystore & password..."
           if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ] && [ -n "${{ secrets.STORE_PASSWORD }}" ] && [ -n "${{ secrets.KEY_PASSWORD }}" ]; then
             if ! KEYTOOL_OUT=$(keytool -list -keystore my-upload-key.jks -alias upload -storepass:env STORE_PASSWORD 2>&1); then
               echo "::error::my-upload-key.jks tidak bisa dibuka dengan STORE_PASSWORD atau alias 'upload': $(echo "$KEYTOOL_OUT" | tr '\n' ' ')"
               exit 1
             fi
+            echo "Keystore upload key valid dan siap digunakan."
             echo "has_release_key=true" >> "$GITHUB_OUTPUT"
           else
+            echo "Secret upload key belum lengkap, memakai debug keystore."
             echo "has_release_key=false" >> "$GITHUB_OUTPUT"
             if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
               base64 -d debug.keystore.base64 > debug.keystore
             fi
           fi
 
-      - name: Build signed Release APK & AAB
+      - name: Compile Kotlin & Resources (Release)
         if: (steps.check_release.outputs.exists == 'false' || github.event_name == 'workflow_dispatch') && steps.signing.outputs.has_release_key == 'true'
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          gradle assembleRelease bundleRelease --no-daemon --console=plain
+          echo "Mengompilasi kode Kotlin dan resource Android..."
+          gradle compileReleaseKotlin processReleaseResources --no-daemon --console=plain
+
+      - name: Package Signed Release APK
+        if: (steps.check_release.outputs.exists == 'false' || github.event_name == 'workflow_dispatch') && steps.signing.outputs.has_release_key == 'true'
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "Membangun dan menandatangani Release APK..."
+          gradle assembleRelease --no-daemon --console=plain
+
+      - name: Package Signed Release AAB
+        if: (steps.check_release.outputs.exists == 'false' || github.event_name == 'workflow_dispatch') && steps.signing.outputs.has_release_key == 'true'
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "Membangun dan menandatangani Release AAB (Play Store Bundle)..."
+          gradle bundleRelease --no-daemon --console=plain
 
       - name: Build Debug APK fallback (when release keystore secrets are not set)
         if: (steps.check_release.outputs.exists == 'false' || github.event_name == 'workflow_dispatch') && steps.signing.outputs.has_release_key == 'false'
         run: |
+          echo "Membangun Debug APK..."
           gradle assembleDebug --no-daemon --console=plain
 
       - name: Prepare release artifacts and changelog notes
