@@ -24,7 +24,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -63,14 +63,14 @@ jobs:
 
       - name: Set up JDK 17
         if: steps.check_release.outputs.exists == 'false' || github.event_name == 'workflow_dispatch'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle 9.3.1
         if: steps.check_release.outputs.exists == 'false' || github.event_name == 'workflow_dispatch'
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: "9.3.1"
 
@@ -80,28 +80,36 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            TRIMMED_GS=$(printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | sed -e 's/^[[:space:]]*//')
-            if [[ "$TRIMMED_GS" == \{* ]]; then
-              printf '%s\n' "$GOOGLE_SERVICES_JSON_BASE64" > app/google-services.json
-            else
-              printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 -d > app/google-services.json
-            fi
-          fi
-
-          if [ ! -s app/google-services.json ]; then
-            echo "::error::app/google-services.json tidak ditemukan! Upload app/google-services.json ke repositori atau isi secret GOOGLE_SERVICES_JSON_BASE64."
-            exit 1
-          fi
-
           python3 - <<'PY'
-          import json, sys
+          import base64, binascii, json, os, re, sys
+
+          gs_secret = os.environ.get("GOOGLE_SERVICES_JSON_BASE64", "").lstrip("\ufeff").strip()
+          if gs_secret:
+              if gs_secret.startswith("{"):
+                  raw_bytes = gs_secret.encode("utf-8")
+              else:
+                  cleaned = re.sub(r"\s+", "", gs_secret)
+                  pad = (-len(cleaned)) % 4
+                  try:
+                      raw_bytes = base64.b64decode(cleaned + ("=" * pad), validate=True)
+                  except binascii.Error as e:
+                      print(f"::error::Secret GOOGLE_SERVICES_JSON_BASE64 bukan Base64 yang valid ({e}). Salin ulang Base64 file google-services.json tanpa terpotong.")
+                      sys.exit(1)
+              with open("app/google-services.json", "wb") as f:
+                  f.write(raw_bytes)
+
+          if not os.path.exists("app/google-services.json") or os.path.getsize("app/google-services.json") == 0:
+              print("::error::app/google-services.json tidak ditemukan! Upload app/google-services.json ke repositori atau isi secret GOOGLE_SERVICES_JSON_BASE64.")
+              sys.exit(1)
+
           try:
-              with open("app/google-services.json", "r", encoding="utf-8") as f:
+              with open("app/google-services.json", "r", encoding="utf-8-sig") as f:
                   data = json.load(f)
           except Exception as e:
-              print(f"::error::app/google-services.json tidak valid JSON ({e}). Pastikan secret GOOGLE_SERVICES_JSON_BASE64 benar.")
+              print(f"::error::app/google-services.json tidak valid JSON ({e}). Pastikan secret GOOGLE_SERVICES_JSON_BASE64 berisi file google-services.json asli.")
               sys.exit(1)
 
           clients = data.get("client", [])
@@ -115,11 +123,26 @@ jobs:
 
           has_web_client = any(o.get("client_type") == 3 for o in pkg_client.get("oauth_client", []))
           if not has_web_client:
-              print("::warning::oauth_client client_type 3 (Web Client ID / default_web_client_id) belum ada di google-services.json untuk com.bukukoperasi.tingwe. Aktifkan Google Sign-In di Firebase Authentication lalu unduh ulang google-services.json.")
+              print("::warning::oauth_client client_type 3 (Web Client ID / default_web_client_id) belum ada di google-services.json untuk com.bukukoperasi.tingwe.")
+
+          ks_secret = os.environ.get("KEYSTORE_BASE64", "").lstrip("\ufeff").strip()
+          if ks_secret:
+              cleaned_ks = re.sub(r"\s+", "", ks_secret)
+              pad = (-len(cleaned_ks)) % 4
+              try:
+                  ks_bytes = base64.b64decode(cleaned_ks + ("=" * pad), validate=True)
+              except binascii.Error as e:
+                  print(f"::error::Secret KEYSTORE_BASE64 bukan Base64 yang valid ({e}). Pastikan tidak terpotong saat copy-paste.")
+                  sys.exit(1)
+              with open("my-upload-key.jks", "wb") as f:
+                  f.write(ks_bytes)
           PY
 
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "${{ secrets.STORE_PASSWORD }}" ] && [ -n "${{ secrets.KEY_PASSWORD }}" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > my-upload-key.jks
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ] && [ -n "${{ secrets.STORE_PASSWORD }}" ] && [ -n "${{ secrets.KEY_PASSWORD }}" ]; then
+            if ! keytool -list -keystore my-upload-key.jks -alias upload -storepass "${{ secrets.STORE_PASSWORD }}" >/dev/null 2>&1; then
+              echo "::error::my-upload-key.jks tidak bisa dibuka dengan STORE_PASSWORD atau alias 'upload'. Cek kembali secret KEYSTORE_BASE64 dan STORE_PASSWORD."
+              exit 1
+            fi
             echo "has_release_key=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_release_key=false" >> "$GITHUB_OUTPUT"
@@ -135,12 +158,12 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          gradle assembleRelease bundleRelease --no-daemon
+          gradle assembleRelease bundleRelease --no-daemon --console=plain
 
       - name: Build Debug APK fallback (when release keystore secrets are not set)
         if: (steps.check_release.outputs.exists == 'false' || github.event_name == 'workflow_dispatch') && steps.signing.outputs.has_release_key == 'false'
         run: |
-          gradle assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon --console=plain
 
       - name: Prepare release artifacts and changelog notes
         id: package
