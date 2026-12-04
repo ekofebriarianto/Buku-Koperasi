@@ -23,11 +23,13 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
 
 private const val AUTH_TAG = "Auth"
@@ -74,7 +76,10 @@ fun attemptAutoSignIn(
     scope.launch {
         try {
             val activity = context.findActivity() ?: context
-            val cred = credentialManager.getCredential(activity, request).credential
+            val credResponse = withTimeoutOrNull(4_000L) {
+                credentialManager.getCredential(activity, request)
+            }
+            val cred = credResponse?.credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -82,7 +87,9 @@ fun attemptAutoSignIn(
             } else {
                 onUnauthenticated()
             }
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
             onUnauthenticated()
         }
     }
@@ -112,7 +119,7 @@ fun onGoogleSignInClicked(
 
     val clientId = resolveDefaultWebClientId(context)
     if (clientId == null) {
-        val sha1 = getAppSha1Fingerprint(context) ?: "-"
+        val sha1 = getAppFingerprint(context, "SHA-1") ?: "-"
         onAuthError(
             "Konfigurasi Google Sign-In tidak ditemukan (default_web_client_id kosong).\n" +
                 "Pastikan di Firebase Console proyek memiliki OAuth Web Client (Google Sign-In aktif) lalu unduh ulang google-services.json.\n" +
@@ -141,23 +148,25 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.errorMessage}", e)
-            val sha1 = getAppSha1Fingerprint(context) ?: "-"
+            val sha1 = getAppFingerprint(context, "SHA-1") ?: "-"
+            val sha256 = getAppFingerprint(context, "SHA-256") ?: "-"
             val detail = e.errorMessage?.toString()?.takeIf { it.isNotBlank() } ?: "Dibatalkan / RESULT_CANCELED"
             onAuthCancelled(
                 "Login Google dibatalkan atau ditolak oleh Google Play Services.\n" +
-                    "• Jika Anda tidak membatalkan dialog akun, hampir pasti SHA-1 APK ini belum terdaftar di Firebase Console (Authentication → Project Settings → Add fingerprint).\n" +
+                    "• Jika dialog akun langsung menutup atau Anda tidak membatalkan, pastikan SHA-1 & SHA-256 APK ini sudah ditambahkan ke Firebase Console (${context.packageName}) dan google-services.json terbaru dipakai saat build.\n" +
                     "• Package: ${context.packageName}\n" +
-                    "• SHA-1 APK ini: $sha1\n" +
+                    "• SHA-1 APK: $sha1\n" +
+                    "• SHA-256 APK: $sha256\n" +
                     "• Detail: $detail"
             )
         } catch (e: NoCredentialException) {
             Log.w(AUTH_TAG, "No Google credential available: ${e.errorMessage}", e)
-            val sha1 = getAppSha1Fingerprint(context) ?: "-"
+            val sha1 = getAppFingerprint(context, "SHA-1") ?: "-"
             onAuthError(
                 "Tidak ada akun Google yang dapat digunakan di perangkat ini atau konfigurasi OAuth ditolak.\n" +
-                    "• Pastikan sudah ada akun Google login di HP dan SHA-1 APK sudah terdaftar di Firebase Console.\n" +
+                    "• Pastikan ada akun Google aktif di perangkat dan SHA-1 APK sudah terdaftar di Firebase Console.\n" +
                     "• Package: ${context.packageName}\n" +
-                    "• SHA-1 APK ini: $sha1\n" +
+                    "• SHA-1 APK: $sha1\n" +
                     "• Detail: ${e.errorMessage ?: e.localizedMessage ?: "NoCredentialException"}"
             )
         } catch (e: GetCredentialUnsupportedException) {
@@ -168,10 +177,10 @@ fun onGoogleSignInClicked(
             )
         } catch (e: GetCredentialException) {
             Log.e(AUTH_TAG, "Credential Manager error: ${e.type} / ${e.errorMessage}", e)
-            val sha1 = getAppSha1Fingerprint(context) ?: "-"
+            val sha1 = getAppFingerprint(context, "SHA-1") ?: "-"
             onAuthError(
                 "Gagal mengambil akun Google (${e.type.substringAfterLast('.')}).\n" +
-                    "• SHA-1 APK ini: $sha1\n" +
+                    "• SHA-1 APK: $sha1\n" +
                     "• Detail: ${e.errorMessage ?: e.localizedMessage ?: "Kesalahan Credential Manager"}"
             )
         } catch (e: FirebaseAuthException) {
@@ -180,11 +189,13 @@ fun onGoogleSignInClicked(
                 "Autentikasi Firebase gagal [${e.errorCode}].\n" +
                     "Detail: ${e.localizedMessage ?: "Kesalahan Firebase Auth"}"
             )
-        } catch (e: Exception) {
-            Log.e(AUTH_TAG, "Google Sign-In failed", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Log.e(AUTH_TAG, "Google Sign-In failed", t)
             onAuthError(
-                "Gagal masuk dengan Google (${e.javaClass.simpleName}).\n" +
-                    "Detail: ${e.localizedMessage ?: "Terjadi kesalahan tidak terduga"}"
+                "Gagal masuk dengan Google (${t.javaClass.simpleName}).\n" +
+                    "Detail: ${t.localizedMessage ?: "Terjadi kesalahan tidak terduga"}"
             )
         }
     }
@@ -227,7 +238,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-private fun getAppSha1Fingerprint(context: Context): String? {
+fun getAppFingerprint(context: Context, algorithm: String): String? {
     return runCatching {
         val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             context.packageManager.getPackageInfo(
@@ -248,7 +259,7 @@ private fun getAppSha1Fingerprint(context: Context): String? {
             pkgInfo.signatures
         }
         val certBytes = signatures?.firstOrNull()?.toByteArray() ?: return null
-        val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+        val digest = MessageDigest.getInstance(algorithm).digest(certBytes)
         digest.joinToString(":") { "%02X".format(it) }
     }.getOrNull()
 }

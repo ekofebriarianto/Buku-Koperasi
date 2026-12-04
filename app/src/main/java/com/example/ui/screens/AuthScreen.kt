@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import com.example.BuildConfig
 import com.example.R
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
@@ -82,6 +85,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
     var isLoading by remember { mutableStateOf(false) }
     var isCheckingSession by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showErrorDialog by remember { mutableStateOf(false) }
     var errorTriggerCount by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
@@ -103,11 +107,52 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
         val currentError = errorMessage
         if (errorTriggerCount > 0 && currentError != null) {
             val firstLine = currentError.lineSequence().firstOrNull().orEmpty().ifBlank { "Login gagal." }
+            Toast.makeText(context, firstLine, Toast.LENGTH_LONG).show()
             snackbarHostState.showSnackbar(
                 message = firstLine,
                 duration = SnackbarDuration.Long
             )
         }
+    }
+
+    val copyErrorToClipboard = { text: String ->
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Info Error Login", text))
+        scope.launch {
+            snackbarHostState.showSnackbar("Detail error disalin ke clipboard.")
+        }
+    }
+
+    if (showErrorDialog && errorMessage != null) {
+        AlertDialog(
+            onDismissRequest = { showErrorDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.ErrorOutline,
+                    contentDescription = "Login gagal",
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = { Text("Tidak Bisa Masuk dengan Google") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        text = errorMessage!!,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showErrorDialog = false }) {
+                    Text("Tutup")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { copyErrorToClipboard(errorMessage!!) }) {
+                    Text("Salin Detail")
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -260,17 +305,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                                 horizontalArrangement = Arrangement.End,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                TextButton(
-                                    onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        clipboard?.setPrimaryClip(
-                                            ClipData.newPlainText("Info Error Login", errorMessage)
-                                        )
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Detail error disalin ke clipboard.")
-                                        }
-                                    }
-                                ) {
+                                TextButton(onClick = { copyErrorToClipboard(errorMessage!!) }) {
                                     Icon(
                                         imageVector = Icons.Filled.ContentCopy,
                                         contentDescription = null,
@@ -302,12 +337,14 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                             onAuthError = { msg ->
                                 isLoading = false
                                 errorMessage = msg
+                                showErrorDialog = true
                                 errorTriggerCount++
                             },
                             scope = scope,
                             onAuthCancelled = { cancelReason ->
                                 isLoading = false
                                 errorMessage = cancelReason
+                                showErrorDialog = true
                                 errorTriggerCount++
                             }
                         )
@@ -348,6 +385,13 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         )
                     }
                 }
+
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) • ${context.packageName}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }
