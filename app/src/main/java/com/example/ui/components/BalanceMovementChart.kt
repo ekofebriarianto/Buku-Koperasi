@@ -1,7 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,77 +10,68 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.SavingsTransaction
 import com.example.data.TransactionDirection
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.KreditEmerald
+import com.example.ui.theme.KreditEmeraldDark
 import com.example.util.formatPassbookDate
 import com.example.util.formatRupiah
 
-data class BalancePoint(
-    val dateLabel: String,
-    val cumulativeBalance: Long,
-    val deltaAmount: Long,
-    val direction: TransactionDirection
-)
+private data class ChartPoint(val label: String, val value: Long)
 
 @Composable
 fun BalanceMovementChart(
     transactions: List<SavingsTransaction>,
+    title: String = "Grafik Pertumbuhan Tabungan",
+    hideAmounts: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val isDark = isSystemInDarkTheme()
     val points = remember(transactions) {
-        val chronological = transactions.sortedBy { it.transactionDateEpochMs }
+        if (transactions.isEmpty()) return@remember emptyList()
+        val sorted = transactions.sortedBy { it.transactionDateEpochMs }
         var running = 0L
-        chronological.map { tx ->
+        sorted.map { tx ->
             running = if (tx.directionEnum == TransactionDirection.KREDIT) {
                 running + tx.amount
             } else {
                 (running - tx.amount).coerceAtLeast(0L)
             }
-            BalancePoint(
-                dateLabel = tx.dateLabel.ifBlank { formatPassbookDate(tx.transactionDateEpochMs) },
-                cumulativeBalance = running,
-                deltaAmount = tx.amount,
-                direction = tx.directionEnum
-            )
+            ChartPoint(label = formatPassbookDate(tx.transactionDateEpochMs), value = running)
         }.takeLast(12)
     }
 
-    var selectedIndex by remember(points.size) {
-        mutableIntStateOf((points.size - 1).coerceAtLeast(0))
-    }
-
-    val lineColor = MaterialTheme.colorScheme.primary
-    val secondaryAccent = MaterialTheme.colorScheme.tertiary
+    val lineColor = if (isDark) KreditEmeraldDark else KreditEmerald
+    val secondaryGlow = MaterialTheme.colorScheme.secondary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
-    val pointFill = MaterialTheme.colorScheme.surface
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 1.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -88,125 +80,93 @@ fun BalanceMovementChart(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "Pergerakan Saldo Tabungan",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ShowChart,
+                        contentDescription = null,
+                        tint = lineColor,
+                        modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Ketuk titik grafik untuk melihat rincian mutasi",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
                 if (points.isNotEmpty()) {
-                    val active = points[selectedIndex.coerceIn(0, points.lastIndex)]
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.End
-                        ) {
-                            Text(
-                                text = active.dateLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = formatRupiah(active.cumulativeBalance),
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
+                    Text(
+                        text = if (hideAmounts) "Rp ••••••" else formatRupiah(points.last().value),
+                        fontFamily = JetBrainsMonoFontFamily,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = lineColor
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             if (points.size < 2) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(130.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = if (points.isEmpty()) "Belum ada data transaksi untuk grafik." else "Minimal 2 transaksi untuk menampilkan tren kurva.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                Text(
+                    text = "Catat minimal 2 transaksi untuk melihat grafik tren tabungan.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 22.dp)
+                )
             } else {
+                val minVal = (points.minOf { it.value } * 0.9).toLong().coerceAtLeast(0L)
+                val maxVal = points.maxOf { it.value }.coerceAtLeast(minVal + 1L)
+
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(160.dp)
-                        .pointerInput(points) {
-                            detectTapGestures { offset ->
-                                val padX = 24f
-                                val usableW = (size.width - padX * 2).coerceAtLeast(1f)
-                                val stepX = usableW / (points.size - 1).coerceAtLeast(1)
-                                val idx = ((offset.x - padX) / stepX + 0.5f).toInt()
-                                    .coerceIn(0, points.lastIndex)
-                                selectedIndex = idx
-                            }
-                        }
+                        .height(124.dp)
                 ) {
-                    val padX = 24f
-                    val padTop = 18f
-                    val padBottom = 18f
-                    val chartW = (size.width - padX * 2).coerceAtLeast(1f)
-                    val chartH = (size.height - padTop - padBottom).coerceAtLeast(1f)
+                    val padH = 10.dp.toPx()
+                    val padV = 12.dp.toPx()
+                    val usableW = (size.width - padH * 2).coerceAtLeast(1f)
+                    val usableH = (size.height - padV * 2).coerceAtLeast(1f)
 
-                    val maxVal = points.maxOf { it.cumulativeBalance }.coerceAtLeast(1L)
-                    val minVal = points.minOf { it.cumulativeBalance }
-                    val range = (maxVal - minVal).coerceAtLeast(1L)
-
-                    // Horizontal subtle grid lines
-                    for (i in 0..3) {
-                        val y = padTop + chartH * (i / 3f)
+                    // Subtle horizontal grid lines
+                    for (i in 0..2) {
+                        val y = padV + usableH * (i / 2f)
                         drawLine(
-                            color = gridColor,
-                            start = Offset(padX, y),
-                            end = Offset(size.width - padX, y),
-                            strokeWidth = 1.5f
+                            color = gridColor.copy(alpha = 0.6f),
+                            start = Offset(padH, y),
+                            end = Offset(size.width - padH, y),
+                            strokeWidth = 1.dp.toPx()
                         )
                     }
 
+                    val stepX = usableW / (points.size - 1).coerceAtLeast(1)
                     val coords = points.mapIndexed { idx, pt ->
-                        val x = padX + chartW * (idx.toFloat() / (points.size - 1).toFloat())
-                        val normalizedY = (pt.cumulativeBalance - minVal).toFloat() / range.toFloat()
-                        val y = padTop + chartH * (1f - normalizedY * 0.85f - 0.08f)
-                        Offset(x, y)
+                        val ratio = ((pt.value - minVal).toFloat() / (maxVal - minVal).toFloat())
+                            .coerceIn(0f, 1f)
+                        Offset(
+                            x = padH + idx * stepX,
+                            y = padV + usableH * (1f - ratio)
+                        )
                     }
 
+                    // Smooth cubic curve path
                     val linePath = Path().apply {
                         moveTo(coords.first().x, coords.first().y)
-                        for (i in 1 until coords.size) {
-                            val prev = coords[i - 1]
+                        for (i in 0 until coords.lastIndex) {
                             val curr = coords[i]
-                            val midX = (prev.x + curr.x) / 2f
-                            cubicTo(midX, prev.y, midX, curr.y, curr.x, curr.y)
+                            val next = coords[i + 1]
+                            val midX = (curr.x + next.x) / 2f
+                            cubicTo(midX, curr.y, midX, next.y, next.x, next.y)
                         }
                     }
 
                     val fillPath = Path().apply {
                         addPath(linePath)
-                        lineTo(coords.last().x, size.height - padBottom)
-                        lineTo(coords.first().x, size.height - padBottom)
+                        lineTo(coords.last().x, size.height - padV)
+                        lineTo(coords.first().x, size.height - padV)
                         close()
                     }
 
@@ -214,39 +174,38 @@ fun BalanceMovementChart(
                         path = fillPath,
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                lineColor.copy(alpha = 0.28f),
-                                lineColor.copy(alpha = 0.02f)
-                            )
+                                lineColor.copy(alpha = if (isDark) 0.34f else 0.24f),
+                                secondaryGlow.copy(alpha = 0.05f),
+                                Color.Transparent
+                            ),
+                            startY = padV,
+                            endY = size.height - padV
                         )
                     )
+
+                    // Subtle outer glow stroke in dark mode
+                    if (isDark) {
+                        drawPath(
+                            path = linePath,
+                            color = lineColor.copy(alpha = 0.25f),
+                            style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
+                    }
 
                     drawPath(
                         path = linePath,
-                        color = lineColor,
-                        style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        brush = Brush.horizontalGradient(listOf(secondaryGlow, lineColor)),
+                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                     )
 
-                    val clampedSelected = selectedIndex.coerceIn(0, coords.lastIndex)
-                    val selOffset = coords[clampedSelected]
-                    drawLine(
-                        color = secondaryAccent.copy(alpha = 0.5f),
-                        start = Offset(selOffset.x, padTop),
-                        end = Offset(selOffset.x, size.height - padBottom),
-                        strokeWidth = 2.5f
-                    )
-
+                    // Terminal glowing dot & small node indicators
                     coords.forEachIndexed { idx, pt ->
-                        val isSelected = idx == clampedSelected
-                        drawCircle(
-                            color = if (isSelected) secondaryAccent else lineColor,
-                            radius = if (isSelected) 11f else 6.5f,
-                            center = pt
-                        )
-                        drawCircle(
-                            color = pointFill,
-                            radius = if (isSelected) 5.5f else 3f,
-                            center = pt
-                        )
+                        if (idx == coords.lastIndex) {
+                            drawCircle(color = lineColor.copy(alpha = 0.28f), radius = 8.dp.toPx(), center = pt)
+                            drawCircle(color = lineColor, radius = 4.dp.toPx(), center = pt)
+                        } else {
+                            drawCircle(color = lineColor.copy(alpha = 0.75f), radius = 2.2.dp.toPx(), center = pt)
+                        }
                     }
                 }
 
@@ -256,19 +215,19 @@ fun BalanceMovementChart(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = points.first().dateLabel,
+                        text = points.first().label,
+                        fontFamily = JetBrainsMonoFontFamily,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    val active = points[selectedIndex.coerceIn(0, points.lastIndex)]
-                    val sign = if (active.direction == TransactionDirection.KREDIT) "+" else "-"
                     Text(
-                        text = "Mutasi: $sign${formatRupiah(active.deltaAmount)}",
+                        text = "${points.size} transaksi terakhir",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = points.last().dateLabel,
+                        text = points.last().label,
+                        fontFamily = JetBrainsMonoFontFamily,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

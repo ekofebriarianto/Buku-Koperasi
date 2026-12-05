@@ -1,17 +1,13 @@
 package com.example.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.RoundedCornerShape
 
 private val LightCooperativeColorScheme = lightColorScheme(
     primary = LeafGreenPrimary,
@@ -33,7 +29,11 @@ private val LightCooperativeColorScheme = lightColorScheme(
     surfaceVariant = LedgerStripeSurface,
     onSurfaceVariant = LedgerOnSurfaceVariant,
     outline = LedgerOutline,
-    outlineVariant = LedgerOutlineVariant
+    outlineVariant = LedgerOutlineVariant,
+    error = LightErrorColor,
+    onError = LightOnErrorColor,
+    errorContainer = LightErrorContainer,
+    onErrorContainer = LightOnErrorContainer
 )
 
 private val DarkCooperativeColorScheme = darkColorScheme(
@@ -56,30 +56,26 @@ private val DarkCooperativeColorScheme = darkColorScheme(
     surfaceVariant = DarkLedgerStripeSurface,
     onSurfaceVariant = DarkLedgerOnSurfaceVariant,
     outline = DarkLedgerOutline,
-    outlineVariant = DarkLedgerOutlineVariant
+    outlineVariant = DarkLedgerOutlineVariant,
+    error = DarkErrorColor,
+    onError = DarkOnErrorColor,
+    errorContainer = DarkErrorContainer,
+    onErrorContainer = DarkOnErrorContainer
 )
 
 val CooperativeShapes = Shapes(
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(26.dp)
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable
 fun BukuKoperasiTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkCooperativeColorScheme
-        else -> LightCooperativeColorScheme
-    }
+    val colorScheme = if (darkTheme) DarkCooperativeColorScheme else LightCooperativeColorScheme
 
     MaterialTheme(
         colorScheme = colorScheme,

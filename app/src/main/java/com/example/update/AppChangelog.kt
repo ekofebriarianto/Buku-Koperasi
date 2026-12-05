@@ -9,6 +9,18 @@ data class ChangelogRelease(
 object AppChangelog {
     val entries: List<ChangelogRelease> = listOf(
         ChangelogRelease(
+            versionName = "1.2.0",
+            releaseDate = "5 Des 2026",
+            highlights = listOf(
+                "Desain baru futuristik (Obsidian Vault dark mode & Frosted Titanium light mode) khusus catatan tabungan pribadi.",
+                "Kartu Total Saldo Gabungan dengan tombol sembunyikan/tampilkan saldo, total nabung, total tarik, dan grafik tren halus.",
+                "Database rekening lengkap: nama bank/koperasi, nomor rekening (bisa disalin), dan alamat hingga 160 karakter.",
+                "Tampilan detail rekening model Buku Tabungan (Tgl, Keterangan, Debet, Kredit, Saldo otomatis berurutan), cetak PDF & bagikan rekap.",
+                "Input langsung dari dalam detail rekening via Scan Struk AI (mendukung slip bank & koperasi) atau Catat Manual dengan pemilih tanggal & nominal cepat.",
+                "Edit & hapus transaksi penuh dengan hitung ulang saldo otomatis, plus data contoh yang bisa diedit, dihapus sekaligus, atau dimuat ulang kapan saja."
+            )
+        ),
+        ChangelogRelease(
             versionName = "1.1.2",
             releaseDate = "4 Des 2026",
             highlights = listOf(

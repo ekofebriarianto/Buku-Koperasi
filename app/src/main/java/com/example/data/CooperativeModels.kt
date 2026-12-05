@@ -7,10 +7,10 @@ import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
 enum class CooperativeThemeColor(val label: String) {
-    LEAF_GREEN("Hijau Daun"),
-    TOBACCO_BROWN("Cokelat Kayu"),
-    HARVEST_GOLD("Emas Panen"),
-    TEAL_HERITAGE("Toska Desa");
+    LEAF_GREEN("Emerald"),
+    TEAL_HERITAGE("Cyber Cyan"),
+    HARVEST_GOLD("Solar Gold"),
+    TOBACCO_BROWN("Titanium Bronze");
 
     companion object {
         fun safeFrom(raw: String?): CooperativeThemeColor =
@@ -21,7 +21,7 @@ enum class CooperativeThemeColor(val label: String) {
 enum class SavingsType(val displayName: String, val shortLabel: String, val defaultSandi: String) {
     SIMPANAN_POKOK("Simpanan Pokok", "Pokok", "SMP"),
     SIMPANAN_WAJIB("Simpanan Wajib", "Wajib", "SMW"),
-    TABUNGAN_SUKARELA("Tabungan Sukarela", "Sukarela", "STR");
+    TABUNGAN_SUKARELA("Tabungan", "Tabungan", "STR");
 
     companion object {
         fun safeFrom(raw: String?): SavingsType =
@@ -29,9 +29,9 @@ enum class SavingsType(val displayName: String, val shortLabel: String, val defa
     }
 }
 
-enum class TransactionDirection(val displayName: String, val defaultSandi: String) {
-    KREDIT("Setoran (Kredit)", "STR"),
-    DEBET("Penarikan (Debet)", "TRK");
+enum class TransactionDirection(val displayName: String, val shortLabel: String, val defaultSandi: String) {
+    KREDIT("Setor / Nabung (Kredit)", "Kredit", "STR"),
+    DEBET("Tarik / Keluar (Debet)", "Debet", "TRK");
 
     companion object {
         fun safeFrom(raw: String?): TransactionDirection =
@@ -42,7 +42,7 @@ enum class TransactionDirection(val displayName: String, val defaultSandi: Strin
 enum class TransactionSource(val label: String) {
     SCAN_STRUK("Scan Struk AI"),
     MANUAL("Input Manual"),
-    SEED("Saldo Awal");
+    SEED("Contoh");
 
     companion object {
         fun safeFrom(raw: String?): TransactionSource =
@@ -69,6 +69,12 @@ data class CooperativeAccount(
 ) {
     val themeColor: CooperativeThemeColor
         get() = CooperativeThemeColor.safeFrom(themeColorKey)
+
+    val isSampleAccount: Boolean
+        get() = id.startsWith("coop_sample_") ||
+            id == "coop_eco_tembakau_tingwe" ||
+            id == "coop_ksp_desa_makmur" ||
+            id == "coop_tani_lestari"
 }
 
 @Keep
@@ -101,4 +107,38 @@ data class SavingsTransaction(
 
     val sourceEnum: TransactionSource
         get() = TransactionSource.safeFrom(source)
+
+    val isSampleTransaction: Boolean
+        get() = sourceEnum == TransactionSource.SEED || id.startsWith("tx_seed_")
+}
+
+data class ComputedPassbookRow(
+    val transaction: SavingsTransaction,
+    val computedRunningBalance: Long
+)
+
+/**
+ * Computes accurate chronological running balances for an account's transactions.
+ * Handles backdated entries, edits, and deletions without ever showing stale running balances.
+ */
+fun computeChronologicalPassbook(
+    transactions: List<SavingsTransaction>
+): List<ComputedPassbookRow> {
+    val sorted = transactions.sortedWith(
+        compareBy<SavingsTransaction> { it.transactionDateEpochMs }
+            .thenBy { it.createdAt?.toDate()?.time ?: 0L }
+            .thenBy { it.id }
+    )
+    var running = 0L
+    return sorted.map { tx ->
+        running = if (tx.directionEnum == TransactionDirection.KREDIT) {
+            running + tx.amount
+        } else {
+            (running - tx.amount).coerceAtLeast(0L)
+        }
+        ComputedPassbookRow(
+            transaction = tx,
+            computedRunningBalance = running
+        )
+    }
 }

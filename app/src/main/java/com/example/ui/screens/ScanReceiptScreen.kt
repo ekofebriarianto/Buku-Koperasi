@@ -14,13 +14,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,24 +36,30 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -60,9 +67,12 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -84,7 +94,12 @@ import com.example.data.SavingsType
 import com.example.data.TransactionDirection
 import com.example.data.TransactionSource
 import com.example.ui.OcrUiState
+import com.example.ui.theme.DebetTerracotta
+import com.example.ui.theme.DebetTerracottaDark
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.KreditEmerald
+import com.example.ui.theme.KreditEmeraldDark
+import com.example.util.formatFullDate
 import com.example.util.formatIsoDate
 import com.example.util.formatRupiah
 import com.example.util.parseIsoDateToEpochMs
@@ -94,13 +109,23 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
+private val scanAmountPresets = listOf(
+    50_000L to "50rb",
+    100_000L to "100rb",
+    200_000L to "200rb",
+    500_000L to "500rb",
+    1_000_000L to "1jt"
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScanReceiptScreen(
     cooperatives: List<CooperativeAccount>,
+    preselectedAccountId: String? = null,
     initialManualMode: Boolean,
     ocrState: OcrUiState,
     isSaving: Boolean,
+    onBack: (() -> Unit)? = null,
     onScanBitmap: (Bitmap) -> Unit,
     onResetOcr: () -> Unit,
     onSaveTransaction: (
@@ -119,6 +144,9 @@ fun ScanReceiptScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val isDark = isSystemInDarkTheme()
+    val kreditColor = if (isDark) KreditEmeraldDark else KreditEmerald
+    val debetColor = if (isDark) DebetTerracottaDark else DebetTerracotta
 
     var isManualMode by remember(initialManualMode) { mutableStateOf(initialManualMode) }
     var receiptBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -126,49 +154,72 @@ fun ScanReceiptScreen(
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var permissionNotice by remember { mutableStateOf<String?>(null) }
 
-    // Form fields
-    var selectedCoopId by remember(cooperatives) {
-        mutableStateOf(cooperatives.firstOrNull()?.id ?: "")
+    var selectedAccountId by remember(cooperatives, preselectedAccountId) {
+        mutableStateOf(
+            cooperatives.firstOrNull { it.id == preselectedAccountId }?.id
+                ?: cooperatives.firstOrNull()?.id.orEmpty()
+        )
     }
-    var coopDropdownExpanded by remember { mutableStateOf(false) }
+    var accountDropdownExpanded by remember { mutableStateOf(false) }
     var direction by remember { mutableStateOf(TransactionDirection.KREDIT) }
-    var savingsType by remember { mutableStateOf(SavingsType.TABUNGAN_SUKARELA) }
     var amountStr by remember { mutableStateOf("") }
-    var dateIsoStr by remember { mutableStateOf(formatIsoDate(System.currentTimeMillis())) }
-    var sandiStr by remember { mutableStateOf("STR") }
+    var selectedDateMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var showDatePicker by remember { mutableStateOf(false) }
     var descriptionStr by remember { mutableStateOf("") }
     var ocrSummaryNote by remember { mutableStateOf<String?>(null) }
     var formError by remember { mutableStateOf<String?>(null) }
 
-    // Populate form automatically when Gemini OCR completes
+    LaunchedEffect(preselectedAccountId) {
+        if (!preselectedAccountId.isNullOrBlank() && cooperatives.any { it.id == preselectedAccountId }) {
+            selectedAccountId = preselectedAccountId
+        }
+    }
+
+    // Auto-fill form when AI OCR completes
     LaunchedEffect(ocrState) {
         if (ocrState is OcrUiState.Success) {
             val extracted = ocrState.data
-            if (extracted.cooperativeName.isNotBlank() && cooperatives.isNotEmpty()) {
-                val matched = cooperatives.firstOrNull { coop ->
-                    coop.name.contains(extracted.cooperativeName, ignoreCase = true) ||
-                        extracted.cooperativeName.contains(coop.name, ignoreCase = true) ||
+            if (preselectedAccountId.isNullOrBlank() && extracted.cooperativeName.isNotBlank() && cooperatives.isNotEmpty()) {
+                val matched = cooperatives.firstOrNull { acc ->
+                    acc.name.contains(extracted.cooperativeName, ignoreCase = true) ||
+                        extracted.cooperativeName.contains(acc.name, ignoreCase = true) ||
                         extracted.cooperativeName.split(" ").any { word ->
-                            word.length >= 4 && coop.name.contains(word, ignoreCase = true)
+                            word.length >= 4 && acc.name.contains(word, ignoreCase = true)
                         }
                 }
-                if (matched != null) selectedCoopId = matched.id
+                if (matched != null) selectedAccountId = matched.id
             }
             direction = extracted.direction
-            savingsType = extracted.savingsType
             if (extracted.amountRupiah > 0L) {
                 amountStr = extracted.amountRupiah.toString()
             }
-            if (extracted.transactionDateIso.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
-                dateIsoStr = extracted.transactionDateIso
-            }
-            if (extracted.sandiCode.isNotBlank()) {
-                sandiStr = extracted.sandiCode
+            parseIsoDateToEpochMs(extracted.transactionDateIso)?.let { parsed ->
+                selectedDateMs = parsed
             }
             if (extracted.description.isNotBlank()) {
                 descriptionStr = extracted.description
             }
             ocrSummaryNote = extracted.confidenceNote
+        }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDateMs)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { selectedDateMs = it }
+                        showDatePicker = false
+                    }
+                ) { Text("Pilih") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Batal") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 
@@ -216,7 +267,7 @@ fun ScanReceiptScreen(
             pendingCameraUri = uri
             takePictureLauncher.launch(uri)
         } else {
-            permissionNotice = "Izin kamera ditolak. Anda tetap bisa memilih foto dari galeri atau gunakan Contoh Struk."
+            permissionNotice = "Izin kamera ditolak. Anda tetap bisa memilih foto dari galeri atau pakai Struk Contoh."
         }
     }
 
@@ -232,17 +283,34 @@ fun ScanReceiptScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column {
-                Text(
-                    text = "Catat Transaksi Koperasi",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "Pindai struk otomatis dengan AI atau catat langsung secara manual.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (onBack != null) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("scan_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Kembali"
+                        )
+                    }
+                }
+                Column {
+                    Text(
+                        text = "Scan Struk & Catat",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Baca slip bank / koperasi otomatis dengan AI atau input manual.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -252,7 +320,7 @@ fun ScanReceiptScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                     icon = { Icon(Icons.Filled.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 ) {
-                    Text("Scan Struk (OCR)")
+                    Text("Scan Struk AI")
                 }
                 SegmentedButton(
                     selected = isManualMode,
@@ -260,29 +328,42 @@ fun ScanReceiptScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                     icon = { Icon(Icons.Filled.EditNote, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 ) {
-                    Text("Input Manual Cepat")
+                    Text("Input Manual")
                 }
             }
 
             AnimatedVisibility(visible = !isManualMode) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = MaterialTheme.shapes.large,
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    tonalElevation = 1.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "Ambil atau Unggah Foto Struk",
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Ambil atau Pilih Foto Struk",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
                                 onClick = {
@@ -290,6 +371,7 @@ fun ScanReceiptScreen(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
                                 },
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -314,6 +396,7 @@ fun ScanReceiptScreen(
                                         cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                                     }
                                 },
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -335,20 +418,21 @@ fun ScanReceiptScreen(
                                     onScanBitmap(demo.first)
                                 }
                             },
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
+                                .height(48.dp)
                                 .testTag("demo_receipt_button")
                         ) {
-                            Icon(Icons.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Uji Scan dengan Struk Contoh Tingwe")
+                            Text("Uji Scan dengan Slip Contoh")
                         }
 
                         if (permissionNotice != null) {
                             Surface(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
@@ -368,7 +452,7 @@ fun ScanReceiptScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(210.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                             )
                         }
@@ -378,7 +462,7 @@ fun ScanReceiptScreen(
                             OcrUiState.Scanning -> {
                                 Surface(
                                     color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -388,8 +472,8 @@ fun ScanReceiptScreen(
                                     ) {
                                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)
                                         Text(
-                                            text = "Membaca tanggal, nama koperasi & nominal dengan AI...",
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            text = "AI sedang membaca tanggal, bank/koperasi & nominal...",
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                     }
@@ -397,8 +481,8 @@ fun ScanReceiptScreen(
                             }
                             is OcrUiState.Success -> {
                                 Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -413,8 +497,9 @@ fun ScanReceiptScreen(
                                         )
                                         Column {
                                             Text(
-                                                text = "Struk Berhasil Diekstrak!",
+                                                text = "Struk Berhasil Dibaca!",
                                                 style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                                             )
                                             Text(
@@ -429,7 +514,7 @@ fun ScanReceiptScreen(
                             is OcrUiState.Error -> {
                                 Surface(
                                     color = MaterialTheme.colorScheme.errorContainer,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
@@ -445,11 +530,12 @@ fun ScanReceiptScreen(
                 }
             }
 
-            // Form Konfirmasi Cepat (Always visible so user can review OCR or type manually)
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = MaterialTheme.shapes.large,
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+            // Form Konfirmasi / Manual
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                tonalElevation = 1.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -457,52 +543,67 @@ fun ScanReceiptScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = if (isManualMode) "Form Input Transaksi Cepat" else "Form Konfirmasi & Koreksi Hasil Scan",
-                        style = MaterialTheme.typography.titleMedium
+                        text = if (isManualMode) "Form Catatan Tabungan" else "Konfirmasi & Koreksi Hasil Scan",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
                     )
 
-                    val selectedCoop = cooperatives.firstOrNull { it.id == selectedCoopId } ?: cooperatives.firstOrNull()
+                    val selectedAccount = cooperatives.firstOrNull { it.id == selectedAccountId }
+                        ?: cooperatives.firstOrNull()
 
                     if (cooperatives.isEmpty()) {
                         Text(
-                            text = "Tambahkan koperasi terlebih dahulu di menu Beranda sebelum mencatat transaksi.",
+                            text = "Tambahkan rekening bank / koperasi terlebih dahulu di halaman Rekening.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error
                         )
                     } else {
                         ExposedDropdownMenuBox(
-                            expanded = coopDropdownExpanded,
-                            onExpandedChange = { coopDropdownExpanded = it }
+                            expanded = accountDropdownExpanded,
+                            onExpandedChange = { accountDropdownExpanded = it }
                         ) {
                             OutlinedTextField(
-                                value = selectedCoop?.name ?: "",
+                                value = selectedAccount?.name.orEmpty(),
                                 onValueChange = {},
                                 readOnly = true,
-                                label = { Text("Koperasi Tujuan") },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = coopDropdownExpanded) },
+                                label = { Text("Rekening Tujuan") },
+                                supportingText = selectedAccount?.let {
+                                    {
+                                        Text(
+                                            "${it.memberNumber} • Saldo ${formatRupiah(it.totalBalance)}",
+                                            fontFamily = JetBrainsMonoFontFamily
+                                        )
+                                    }
+                                },
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountDropdownExpanded)
+                                },
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .menuAnchor()
+                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                    .testTag("scan_account_dropdown")
                             )
                             ExposedDropdownMenu(
-                                expanded = coopDropdownExpanded,
-                                onDismissRequest = { coopDropdownExpanded = false }
+                                expanded = accountDropdownExpanded,
+                                onDismissRequest = { accountDropdownExpanded = false }
                             ) {
-                                cooperatives.forEach { coop ->
+                                cooperatives.forEach { acc ->
                                     DropdownMenuItem(
                                         text = {
                                             Column {
-                                                Text(coop.name, style = MaterialTheme.typography.bodyMedium)
+                                                Text(acc.name, fontWeight = FontWeight.SemiBold)
                                                 Text(
-                                                    "${coop.memberNumber} • Saldo ${formatRupiah(coop.totalBalance)}",
+                                                    text = "${acc.memberNumber} • ${formatRupiah(acc.totalBalance)}",
+                                                    fontFamily = JetBrainsMonoFontFamily,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                         },
                                         onClick = {
-                                            selectedCoopId = coop.id
-                                            coopDropdownExpanded = false
+                                            selectedAccountId = acc.id
+                                            accountDropdownExpanded = false
                                         }
                                     )
                                 }
@@ -510,105 +611,121 @@ fun ScanReceiptScreen(
                         }
                     }
 
-                    Text(
-                        text = "Jenis Transaksi",
-                        style = MaterialTheme.typography.labelLarge
-                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TransactionDirection.entries.forEach { dir ->
-                            FilterChip(
-                                selected = direction == dir,
-                                onClick = {
-                                    direction = dir
-                                    sandiStr = if (dir == TransactionDirection.DEBET) "TRK" else savingsType.defaultSandi
-                                },
-                                label = { Text(dir.displayName) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "Kategori Tabungan",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SavingsType.entries.forEach { st ->
-                            FilterChip(
-                                selected = savingsType == st,
-                                onClick = {
-                                    savingsType = st
-                                    if (direction == TransactionDirection.KREDIT) {
-                                        sandiStr = st.defaultSandi
-                                    }
-                                },
-                                label = { Text(st.displayName) }
-                            )
-                        }
+                        val isKredit = direction == TransactionDirection.KREDIT
+                        FilterChip(
+                            selected = isKredit,
+                            onClick = { direction = TransactionDirection.KREDIT },
+                            label = {
+                                Text(
+                                    "Nabung (Kredit)",
+                                    fontWeight = if (isKredit) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = kreditColor.copy(alpha = 0.18f),
+                                selectedLabelColor = kreditColor
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("scan_dir_kredit")
+                        )
+                        FilterChip(
+                            selected = !isKredit,
+                            onClick = { direction = TransactionDirection.DEBET },
+                            label = {
+                                Text(
+                                    "Tarik (Debet)",
+                                    fontWeight = if (!isKredit) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = debetColor.copy(alpha = 0.18f),
+                                selectedLabelColor = debetColor
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("scan_dir_debet")
+                        )
                     }
 
                     OutlinedTextField(
                         value = amountStr,
-                        onValueChange = { amountStr = it.filter(Char::isDigit) },
+                        onValueChange = { amountStr = it.filter(Char::isDigit).take(10) },
                         label = { Text("Nominal (Rp)") },
                         placeholder = { Text("Contoh: 250000") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("tx_amount_input")
                     )
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        OutlinedTextField(
-                            value = dateIsoStr,
-                            onValueChange = { dateIsoStr = it },
-                            label = { Text("Tanggal (YYYY-MM-DD)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1.4f)
-                        )
-                        OutlinedTextField(
-                            value = sandiStr,
-                            onValueChange = { sandiStr = it.uppercase().take(6) },
-                            label = { Text("Sandi") },
-                            singleLine = true,
-                            modifier = Modifier.weight(0.7f)
+                        scanAmountPresets.forEach { (value, label) ->
+                            AssistChip(
+                                onClick = { amountStr = value.toString() },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { showDatePicker = true },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("scan_date_picker_button")
+                    ) {
+                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Tanggal: ${formatFullDate(selectedDateMs)} (${formatIsoDate(selectedDateMs)})",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
 
                     OutlinedTextField(
                         value = descriptionStr,
-                        onValueChange = { descriptionStr = it },
-                        label = { Text("Keterangan Mutasi") },
-                        placeholder = { Text("Contoh: Setoran rutin panen tembakau") },
+                        onValueChange = { if (it.length <= 160) descriptionStr = it },
+                        label = { Text("Keterangan / Catatan") },
+                        placeholder = { Text("Cth: Setor tabungan mingguan / transfer ATM") },
                         maxLines = 2,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("tx_description_input")
                     )
 
-                    // Live projected balance preview
                     val parsedAmount = amountStr.toLongOrNull() ?: 0L
-                    if (selectedCoop != null && parsedAmount > 0L) {
+                    if (selectedAccount != null && parsedAmount > 0L) {
                         val projected = if (direction == TransactionDirection.KREDIT) {
-                            selectedCoop.totalBalance + parsedAmount
+                            selectedAccount.totalBalance + parsedAmount
                         } else {
-                            (selectedCoop.totalBalance - parsedAmount).coerceAtLeast(0L)
+                            (selectedAccount.totalBalance - parsedAmount).coerceAtLeast(0L)
                         }
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -617,7 +734,7 @@ fun ScanReceiptScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Proyeksi Saldo Baru",
+                                    text = "Estimasi Saldo Baru",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -626,7 +743,7 @@ fun ScanReceiptScreen(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = if (direction == TransactionDirection.KREDIT) kreditColor else debetColor
                                 )
                             }
                         }
@@ -641,11 +758,11 @@ fun ScanReceiptScreen(
                     }
 
                     Button(
-                        enabled = !isSaving && selectedCoop != null,
+                        enabled = !isSaving && selectedAccount != null,
                         onClick = {
-                            val coop = selectedCoop
-                            if (coop == null) {
-                                formError = "Pilih koperasi tujuan."
+                            val acc = selectedAccount
+                            if (acc == null) {
+                                formError = "Pilih rekening tujuan."
                                 return@Button
                             }
                             val nominal = amountStr.toLongOrNull() ?: 0L
@@ -653,19 +770,23 @@ fun ScanReceiptScreen(
                                 formError = "Masukkan nominal lebih dari Rp 0."
                                 return@Button
                             }
-                            val epochMs = parseIsoDateToEpochMs(dateIsoStr) ?: System.currentTimeMillis()
                             formError = null
                             val txSource = if (!isManualMode && receiptBitmap != null) {
                                 TransactionSource.SCAN_STRUK
                             } else {
                                 TransactionSource.MANUAL
                             }
+                            val defaultDesc = if (direction == TransactionDirection.KREDIT) {
+                                "Setor Tabungan"
+                            } else {
+                                "Tarik Tabungan"
+                            }
                             onSaveTransaction(
-                                coop,
-                                epochMs,
-                                sandiStr.ifBlank { direction.defaultSandi },
-                                descriptionStr.ifBlank { "${direction.displayName} ${savingsType.shortLabel}" },
-                                savingsType,
+                                acc,
+                                selectedDateMs,
+                                direction.defaultSandi,
+                                descriptionStr.trim().ifBlank { defaultDesc },
+                                SavingsType.TABUNGAN_SUKARELA,
                                 direction,
                                 nominal,
                                 txSource,
@@ -692,7 +813,7 @@ fun ScanReceiptScreen(
                                 strokeWidth = 2.5.dp
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Menyimpan ke Buku...")
+                            Text("Menyimpan...")
                         } else {
                             Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
@@ -745,32 +866,32 @@ private suspend fun loadAndCacheBitmapFromUri(context: Context, uri: Uri): Pair<
 private suspend fun generateSampleReceiptBitmap(context: Context): Pair<Bitmap, Uri> =
     withContext(Dispatchers.IO) {
         val width = 760
-        val height = 980
+        val height = 940
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        canvas.drawColor(AndroidColor.rgb(252, 249, 241))
+        canvas.drawColor(AndroidColor.rgb(246, 250, 252))
 
         val borderPaint = Paint().apply {
-            color = AndroidColor.rgb(60, 55, 45)
+            color = AndroidColor.rgb(15, 23, 42)
             style = Paint.Style.STROKE
             strokeWidth = 3f
         }
         canvas.drawRect(28f, 28f, width - 28f, height - 28f, borderPaint)
 
         val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = AndroidColor.rgb(36, 82, 43)
-            textSize = 30f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            color = AndroidColor.rgb(4, 120, 87)
+            textSize = 29f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = AndroidColor.rgb(80, 60, 45)
+            color = AndroidColor.rgb(71, 85, 105)
             textSize = 20f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = AndroidColor.rgb(30, 30, 30)
+            color = AndroidColor.rgb(15, 23, 42)
             textSize = 24f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
         }
@@ -780,32 +901,32 @@ private suspend fun generateSampleReceiptBitmap(context: Context): Pair<Bitmap, 
         }
 
         val cx = width / 2f
-        canvas.drawText("KOPERASI ECO-TEMBAKAU TINGWE", cx, 100f, headPaint)
-        canvas.drawText("Unit Temanggung Selatan", cx, 134f, subPaint)
-        canvas.drawText("BUKTI SETORAN TABUNGAN ANGGOTA", cx, 180f, subPaint)
-        canvas.drawLine(60f, 205f, width - 60f, 205f, borderPaint)
+        val todayIso = formatIsoDate(System.currentTimeMillis())
+        canvas.drawText("KOPERASI ECO-TEMBAKAU TINGWE", cx, 102f, headPaint)
+        canvas.drawText("Jl. Raya Parakan No. 18, Temanggung", cx, 136f, subPaint)
+        canvas.drawText("SLIP SETORAN TABUNGAN", cx, 184f, subPaint)
+        canvas.drawLine(60f, 210f, width - 60f, 210f, borderPaint)
 
-        var y = 265f
+        var y = 270f
         val lines = listOf(
-            "Tanggal     : 2026-11-29",
-            "No. Anggota : KOP-TW-2023-0148",
-            "Transaksi   : SETORAN (KREDIT)",
-            "Kategori    : Tabungan Sukarela",
-            "Keterangan  : Setoran Hasil Rajangan",
-            "              Tembakau Tingwe Grade A"
+            "Tanggal     : $todayIso",
+            "No. Rek     : 2024-01-00148",
+            "Jenis       : SETOR TUNAI (KREDIT)",
+            "Keterangan  : Setor Tabungan Mingguan",
+            "              Dari Hasil Penjualan"
         )
         lines.forEach { line ->
             canvas.drawText(line, 64f, y, bodyPaint)
-            y += 46f
+            y += 48f
         }
 
-        canvas.drawLine(60f, y + 10f, width - 60f, y + 10f, borderPaint)
-        y += 70f
-        canvas.drawText("TOTAL SETOR : Rp 450.000", 64f, y, boldBodyPaint)
-        y += 65f
-        canvas.drawText("Status      : LUNAS / SAH", 64f, y, bodyPaint)
-        y += 90f
-        canvas.drawText("Petugas Kasir: Pak Darmo", 64f, y, bodyPaint)
+        canvas.drawLine(60f, y + 12f, width - 60f, y + 12f, borderPaint)
+        y += 74f
+        canvas.drawText("TOTAL SETOR : Rp 350.000", 64f, y, boldBodyPaint)
+        y += 66f
+        canvas.drawText("Status      : BERHASIL / LUNAS", 64f, y, bodyPaint)
+        y += 88f
+        canvas.drawText("Teller      : Loket 02 - Rina", 64f, y, bodyPaint)
 
         val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
         val file = File(dir, "contoh_struk_${System.currentTimeMillis()}.jpg")

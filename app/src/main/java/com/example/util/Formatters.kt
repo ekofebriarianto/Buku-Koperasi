@@ -5,10 +5,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val indonesiaLocale = Locale("in", "ID")
-private val passbookDateFormat = SimpleDateFormat("dd/MM/yy", indonesiaLocale)
-private val fullDateFormat = SimpleDateFormat("dd MMM yyyy", indonesiaLocale)
-private val isoDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+private val indonesiaLocale: Locale = Locale.Builder()
+    .setLanguage("id")
+    .setRegion("ID")
+    .build()
 
 fun formatRupiah(amount: Long, includePrefix: Boolean = true): String {
     val nf = NumberFormat.getNumberInstance(indonesiaLocale)
@@ -17,22 +17,24 @@ fun formatRupiah(amount: Long, includePrefix: Boolean = true): String {
 }
 
 fun formatPassbookDate(epochMs: Long): String {
-    return passbookDateFormat.format(Date(epochMs))
+    return SimpleDateFormat("dd/MM/yy", indonesiaLocale).format(Date(epochMs))
 }
 
 fun formatFullDate(epochMs: Long): String {
-    return fullDateFormat.format(Date(epochMs))
+    return SimpleDateFormat("dd MMM yyyy", indonesiaLocale).format(Date(epochMs))
 }
 
 fun parseIsoDateToEpochMs(isoDate: String?): Long? {
     if (isoDate.isNullOrBlank()) return null
     return try {
-        isoDateFormat.parse(isoDate.trim())?.time
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            isLenient = false
+        }.parse(isoDate.trim())?.time
     } catch (_: Exception) {
         null
     }
 }
 
 fun formatIsoDate(epochMs: Long): String {
-    return isoDateFormat.format(Date(epochMs))
+    return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(epochMs))
 }

@@ -33,7 +33,7 @@ service cloud.firestore {
              data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
              data.memberNumber is string && data.memberNumber.size() >= 1 && data.memberNumber.size() <= 40 &&
              data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 60 &&
-             data.branchOrLocation is string && data.branchOrLocation.size() <= 80 &&
+             data.branchOrLocation is string && data.branchOrLocation.size() <= 160 &&
              data.themeColorKey in ['LEAF_GREEN', 'TOBACCO_BROWN', 'HARVEST_GOLD', 'TEAL_HERITAGE'] &&
              data.simpananPokok is int && data.simpananPokok >= 0 && data.simpananPokok <= 10000000000 &&
              data.simpananWajib is int && data.simpananWajib >= 0 && data.simpananWajib <= 10000000000 &&
@@ -135,7 +135,11 @@ service cloud.firestore {
                        (
                          incoming().diff(existing()).affectedKeys().hasOnly(['verified', 'updatedAt']) ||
                          incoming().diff(existing()).affectedKeys().hasOnly(['runningBalance', 'updatedAt']) ||
-                         incoming().diff(existing()).affectedKeys().hasOnly(['description', 'sandiCode', 'dateLabel', 'transactionDateEpochMs', 'updatedAt'])
+                         incoming().diff(existing()).affectedKeys().hasOnly(['cooperativeName', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'description', 'sandiCode', 'dateLabel', 'transactionDateEpochMs',
+                           'direction', 'amount', 'savingsType', 'runningBalance', 'verified', 'updatedAt'
+                         ])
                        );
 
       allow delete: if isOwner(userId) && isValidId(txId);

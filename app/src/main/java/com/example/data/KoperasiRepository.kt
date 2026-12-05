@@ -40,11 +40,17 @@ class KoperasiRepository(
         return uid
     }
 
+    private fun coopsCol(uid: String) =
+        db.collection("users").document(uid).collection("cooperatives")
+
+    private fun txCol(uid: String) =
+        db.collection("users").document(uid).collection("transactions")
+
     fun observeCooperatives(userId: String): Flow<List<CooperativeAccount>> = flow {
         require(userId.isNotBlank()) { "User ID tidak boleh kosong." }
         val path = "users/$userId/cooperatives"
         emitAll(
-            db.collection("users").document(userId).collection("cooperatives")
+            coopsCol(userId)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
@@ -70,7 +76,7 @@ class KoperasiRepository(
         require(userId.isNotBlank()) { "User ID tidak boleh kosong." }
         val path = "users/$userId/transactions"
         emitAll(
-            db.collection("users").document(userId).collection("transactions")
+            txCol(userId)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
@@ -92,61 +98,52 @@ class KoperasiRepository(
         )
     }
 
-    suspend fun addCooperative(
+    suspend fun addAccount(
         userId: String,
         name: String,
-        memberNumber: String,
-        memberName: String,
-        branchOrLocation: String,
+        accountNumber: String,
+        ownerName: String,
+        address: String,
         themeColor: CooperativeThemeColor,
-        initialPokok: Long,
-        initialWajib: Long,
-        initialSukarela: Long
+        initialBalance: Long
     ): Result<String> {
         val cleanName = name.trim().take(80)
-        val cleanMemberNo = memberNumber.trim().take(40)
-        val cleanMemberName = memberName.trim().take(60)
-        val cleanBranch = branchOrLocation.trim().take(80)
+        val cleanAccountNo = accountNumber.trim().take(40)
+        val cleanOwnerName = ownerName.trim().ifEmpty { "Pemilik Rekening" }.take(60)
+        val cleanAddress = address.trim().take(160)
         val coopId = "coop_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val docPath = "users/$userId/cooperatives/$coopId"
 
         return try {
             val uid = requireUserId(userId)
-            require(cleanName.isNotEmpty()) { "Nama koperasi wajib diisi." }
-            require(cleanMemberNo.isNotEmpty()) { "Nomor anggota wajib diisi." }
-            require(cleanMemberName.isNotEmpty()) { "Nama anggota wajib diisi." }
-            require(initialPokok >= 0L && initialWajib >= 0L && initialSukarela >= 0L) {
-                "Saldo awal tidak boleh negatif."
+            require(cleanName.isNotEmpty()) { "Nama bank / koperasi wajib diisi." }
+            require(cleanAccountNo.isNotEmpty()) { "Nomor rekening wajib diisi." }
+            require(initialBalance in 0L..10_000_000_000L) {
+                "Saldo awal tidak valid."
             }
 
-            val total = initialPokok + initialWajib + initialSukarela
             val batch = db.batch()
-            val coopRef = db.collection("users").document(uid).collection("cooperatives").document(coopId)
+            val coopRef = coopsCol(uid).document(coopId)
             val coopPayload = mapOf(
                 "userId" to uid,
                 "name" to cleanName,
-                "memberNumber" to cleanMemberNo,
-                "memberName" to cleanMemberName,
-                "branchOrLocation" to cleanBranch,
+                "memberNumber" to cleanAccountNo,
+                "memberName" to cleanOwnerName,
+                "branchOrLocation" to cleanAddress,
                 "themeColorKey" to themeColor.name,
-                "simpananPokok" to initialPokok,
-                "simpananWajib" to initialWajib,
-                "tabunganSukarela" to initialSukarela,
-                "totalBalance" to total,
+                "simpananPokok" to 0L,
+                "simpananWajib" to 0L,
+                "tabunganSukarela" to initialBalance,
+                "totalBalance" to initialBalance,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             batch.set(coopRef, coopPayload)
 
-            if (total > 0L) {
+            if (initialBalance > 0L) {
                 val nowMs = System.currentTimeMillis()
                 val txId = "tx_${UUID.randomUUID().toString().replace("-", "").take(16)}"
-                val txRef = db.collection("users").document(uid).collection("transactions").document(txId)
-                val primaryBucket = when {
-                    initialSukarela > 0L -> SavingsType.TABUNGAN_SUKARELA
-                    initialWajib > 0L -> SavingsType.SIMPANAN_WAJIB
-                    else -> SavingsType.SIMPANAN_POKOK
-                }
+                val txRef = txCol(uid).document(txId)
                 batch.set(
                     txRef,
                     mapOf(
@@ -156,11 +153,11 @@ class KoperasiRepository(
                         "transactionDateEpochMs" to nowMs,
                         "dateLabel" to formatPassbookDate(nowMs),
                         "sandiCode" to "SLD",
-                        "description" to "Pembukaan & Saldo Awal Buku Tabungan",
-                        "savingsType" to primaryBucket.name,
+                        "description" to "Saldo Awal Rekening",
+                        "savingsType" to SavingsType.TABUNGAN_SUKARELA.name,
                         "direction" to TransactionDirection.KREDIT.name,
-                        "amount" to total,
-                        "runningBalance" to total,
+                        "amount" to initialBalance,
+                        "runningBalance" to initialBalance,
                         "verified" to true,
                         "source" to TransactionSource.MANUAL.name,
                         "createdAt" to FieldValue.serverTimestamp(),
@@ -179,39 +176,55 @@ class KoperasiRepository(
         }
     }
 
-    suspend fun updateCooperativeMetadata(
+    suspend fun updateAccount(
         userId: String,
-        coopId: String,
+        accountId: String,
         name: String,
-        memberNumber: String,
-        memberName: String,
-        branchOrLocation: String,
-        themeColor: CooperativeThemeColor
+        accountNumber: String,
+        ownerName: String,
+        address: String,
+        themeColor: CooperativeThemeColor,
+        existingTransactions: List<SavingsTransaction> = emptyList()
     ): Result<Unit> {
-        val docPath = "users/$userId/cooperatives/$coopId"
+        val docPath = "users/$userId/cooperatives/$accountId"
         return try {
             val uid = requireUserId(userId)
             val cleanName = name.trim().take(80)
-            val cleanMemberNo = memberNumber.trim().take(40)
-            val cleanMemberName = memberName.trim().take(60)
-            val cleanBranch = branchOrLocation.trim().take(80)
-            require(coopId.isNotBlank()) { "ID koperasi tidak valid." }
-            require(cleanName.isNotEmpty() && cleanMemberNo.isNotEmpty() && cleanMemberName.isNotEmpty()) {
-                "Nama koperasi, nomor anggota, dan nama anggota wajib diisi."
+            val cleanAccountNo = accountNumber.trim().take(40)
+            val cleanOwnerName = ownerName.trim().ifEmpty { "Pemilik Rekening" }.take(60)
+            val cleanAddress = address.trim().take(160)
+            require(accountId.isNotBlank()) { "ID rekening tidak valid." }
+            require(cleanName.isNotEmpty() && cleanAccountNo.isNotEmpty()) {
+                "Nama bank/koperasi dan nomor rekening wajib diisi."
             }
 
-            db.collection("users").document(uid).collection("cooperatives").document(coopId)
-                .update(
+            val batch = db.batch()
+            batch.update(
+                coopsCol(uid).document(accountId),
+                mapOf(
+                    "name" to cleanName,
+                    "memberNumber" to cleanAccountNo,
+                    "memberName" to cleanOwnerName,
+                    "branchOrLocation" to cleanAddress,
+                    "themeColorKey" to themeColor.name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+
+            val affectedTxs = existingTransactions.filter {
+                it.cooperativeId == accountId && it.cooperativeName != cleanName
+            }
+            affectedTxs.take(400).forEach { tx ->
+                batch.update(
+                    txCol(uid).document(tx.id),
                     mapOf(
-                        "name" to cleanName,
-                        "memberNumber" to cleanMemberNo,
-                        "memberName" to cleanMemberName,
-                        "branchOrLocation" to cleanBranch,
-                        "themeColorKey" to themeColor.name,
+                        "cooperativeName" to cleanName,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-                .await()
+            }
+
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -221,9 +234,88 @@ class KoperasiRepository(
         }
     }
 
+    suspend fun deleteAccountAndTransactions(
+        userId: String,
+        accountId: String
+    ): Result<Unit> {
+        val docPath = "users/$userId/cooperatives/$accountId"
+        return try {
+            val uid = requireUserId(userId)
+            require(accountId.isNotBlank()) { "ID rekening tidak valid." }
+
+            val txSnapshot = txCol(uid)
+                .whereEqualTo("cooperativeId", accountId)
+                .get()
+                .await()
+
+            val txRefs = txSnapshot.documents.map { it.reference }
+            txRefs.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it) }
+                batch.commit().await()
+            }
+
+            coopsCol(uid).document(accountId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAllSampleData(userId: String): Result<Int> {
+        val path = "users/$userId/cooperatives"
+        return try {
+            val uid = requireUserId(userId)
+            val allCoops = coopsCol(uid).get().await()
+            val sampleCoopIds = allCoops.documents
+                .filter { doc ->
+                    val id = doc.id
+                    id.startsWith("coop_sample_") ||
+                        id == "coop_eco_tembakau_tingwe" ||
+                        id == "coop_ksp_desa_makmur" ||
+                        id == "coop_tani_lestari"
+                }
+                .map { it.id }
+                .toSet()
+
+            val allTxs = txCol(uid).get().await()
+            val refsToDelete = buildList {
+                allTxs.documents.forEach { doc ->
+                    val coopId = doc.getString("cooperativeId").orEmpty()
+                    val source = doc.getString("source").orEmpty()
+                    if (coopId in sampleCoopIds || source == TransactionSource.SEED.name || doc.id.startsWith("tx_seed_")) {
+                        add(doc.reference)
+                    }
+                }
+                allCoops.documents.forEach { doc ->
+                    if (doc.id in sampleCoopIds) {
+                        add(doc.reference)
+                    }
+                }
+            }
+
+            refsToDelete.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it) }
+                batch.commit().await()
+            }
+
+            Result.success(sampleCoopIds.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun recordTransaction(
         userId: String,
-        cooperative: CooperativeAccount,
+        account: CooperativeAccount,
+        existingAccountTransactions: List<SavingsTransaction>,
         transactionDateEpochMs: Long,
         sandiCode: String,
         description: String,
@@ -238,59 +330,62 @@ class KoperasiRepository(
         val docPath = "users/$userId/transactions/$txId"
         return try {
             val uid = requireUserId(userId)
-            require(cooperative.id.isNotBlank()) { "Koperasi tujuan harus dipilih." }
+            require(account.id.isNotBlank()) { "Rekening tujuan harus dipilih." }
             require(amount in 1L..10_000_000_000L) { "Nominal harus lebih dari Rp 0." }
-            val cleanDesc = description.trim().take(160).ifEmpty { direction.displayName }
-            val cleanSandi = sandiCode.trim().uppercase().take(12).ifEmpty { direction.defaultSandi }
-
-            var newPokok = cooperative.simpananPokok
-            var newWajib = cooperative.simpananWajib
-            var newSukarela = cooperative.tabunganSukarela
-
-            if (direction == TransactionDirection.KREDIT) {
-                when (savingsType) {
-                    SavingsType.SIMPANAN_POKOK -> newPokok += amount
-                    SavingsType.SIMPANAN_WAJIB -> newWajib += amount
-                    SavingsType.TABUNGAN_SUKARELA -> newSukarela += amount
-                }
-            } else {
-                when (savingsType) {
-                    SavingsType.SIMPANAN_POKOK -> {
-                        require(newPokok >= amount) { "Saldo Simpanan Pokok tidak mencukupi untuk penarikan ini." }
-                        newPokok -= amount
-                    }
-                    SavingsType.SIMPANAN_WAJIB -> {
-                        require(newWajib >= amount) { "Saldo Simpanan Wajib tidak mencukupi untuk penarikan ini." }
-                        newWajib -= amount
-                    }
-                    SavingsType.TABUNGAN_SUKARELA -> {
-                        require(newSukarela >= amount) { "Saldo Tabungan Sukarela tidak mencukupi untuk penarikan ini." }
-                        newSukarela -= amount
-                    }
-                }
+            if (direction == TransactionDirection.DEBET && amount > account.totalBalance) {
+                throw IllegalArgumentException("Saldo rekening tidak mencukupi untuk penarikan ini.")
             }
 
-            val newTotal = newPokok + newWajib + newSukarela
+            val cleanDesc = description.trim().take(160).ifEmpty {
+                if (direction == TransactionDirection.KREDIT) "Setoran Tabungan" else "Penarikan Tabungan"
+            }
+            val cleanSandi = sandiCode.trim().uppercase().take(12).ifEmpty { direction.defaultSandi }
             val safeDateMs = transactionDateEpochMs.coerceAtLeast(1L)
 
+            val pendingNewTx = SavingsTransaction(
+                id = txId,
+                userId = uid,
+                cooperativeId = account.id,
+                cooperativeName = account.name.take(80),
+                transactionDateEpochMs = safeDateMs,
+                dateLabel = formatPassbookDate(safeDateMs),
+                sandiCode = cleanSandi,
+                description = cleanDesc,
+                savingsType = savingsType.name,
+                direction = direction.name,
+                amount = amount,
+                verified = true,
+                source = source.name
+            )
+
+            val recomputed = computeChronologicalPassbook(existingAccountTransactions + pendingNewTx)
+            val newTxRunning = recomputed.firstOrNull { it.transaction.id == txId }?.computedRunningBalance
+                ?: if (direction == TransactionDirection.KREDIT) account.totalBalance + amount
+                else (account.totalBalance - amount).coerceAtLeast(0L)
+
+            val newTotal = if (existingAccountTransactions.isEmpty() && account.totalBalance > 0L) {
+                if (direction == TransactionDirection.KREDIT) account.totalBalance + amount
+                else (account.totalBalance - amount).coerceAtLeast(0L)
+            } else {
+                recomputed.lastOrNull()?.computedRunningBalance ?: 0L
+            }.coerceIn(0L, 10_000_000_000L)
+
             val batch = db.batch()
-            val coopRef = db.collection("users").document(uid).collection("cooperatives").document(cooperative.id)
             batch.update(
-                coopRef,
+                coopsCol(uid).document(account.id),
                 mapOf(
-                    "simpananPokok" to newPokok,
-                    "simpananWajib" to newWajib,
-                    "tabunganSukarela" to newSukarela,
+                    "simpananPokok" to 0L,
+                    "simpananWajib" to 0L,
+                    "tabunganSukarela" to newTotal,
                     "totalBalance" to newTotal,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
 
-            val txRef = db.collection("users").document(uid).collection("transactions").document(txId)
-            val txPayload = buildMap<String, Any?> {
+            val txPayload = buildMap<String, Any> {
                 put("userId", uid)
-                put("cooperativeId", cooperative.id)
-                put("cooperativeName", cooperative.name.take(80))
+                put("cooperativeId", account.id)
+                put("cooperativeName", account.name.take(80))
                 put("transactionDateEpochMs", safeDateMs)
                 put("dateLabel", formatPassbookDate(safeDateMs))
                 put("sandiCode", cleanSandi)
@@ -298,8 +393,8 @@ class KoperasiRepository(
                 put("savingsType", savingsType.name)
                 put("direction", direction.name)
                 put("amount", amount)
-                put("runningBalance", newTotal)
-                put("verified", source == TransactionSource.SEED)
+                put("runningBalance", newTxRunning.coerceIn(0L, 10_000_000_000L))
+                put("verified", true)
                 put("source", source.name)
                 if (!receiptImageLocalUri.isNullOrBlank()) {
                     put("receiptImageLocalUri", receiptImageLocalUri.take(500))
@@ -309,15 +404,124 @@ class KoperasiRepository(
                 }
                 put("createdAt", FieldValue.serverTimestamp())
                 put("updatedAt", FieldValue.serverTimestamp())
-            }.filterValues { it != null } as Map<String, Any>
+            }
+            batch.set(txCol(uid).document(txId), txPayload)
 
-            batch.set(txRef, txPayload)
+            // Sync running balances for any existing entries whose balance shifted (e.g., backdated tx)
+            recomputed
+                .filter { it.transaction.id != txId && it.transaction.runningBalance != it.computedRunningBalance }
+                .take(400)
+                .forEach { row ->
+                    batch.update(
+                        txCol(uid).document(row.transaction.id),
+                        mapOf(
+                            "runningBalance" to row.computedRunningBalance.coerceIn(0L, 10_000_000_000L),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+
             batch.commit().await()
             Result.success(txId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateTransaction(
+        userId: String,
+        account: CooperativeAccount,
+        existingAccountTransactions: List<SavingsTransaction>,
+        originalTransaction: SavingsTransaction,
+        newDateEpochMs: Long,
+        newDirection: TransactionDirection,
+        newAmount: Long,
+        newDescription: String,
+        newSandiCode: String = newDirection.defaultSandi
+    ): Result<Unit> {
+        val docPath = "users/$userId/transactions/${originalTransaction.id}"
+        return try {
+            val uid = requireUserId(userId)
+            require(originalTransaction.id.isNotBlank()) { "ID transaksi tidak valid." }
+            require(newAmount in 1L..10_000_000_000L) { "Nominal harus lebih dari Rp 0." }
+
+            val cleanDesc = newDescription.trim().take(160).ifEmpty {
+                if (newDirection == TransactionDirection.KREDIT) "Setoran Tabungan" else "Penarikan Tabungan"
+            }
+            val cleanSandi = newSandiCode.trim().uppercase().take(12).ifEmpty { newDirection.defaultSandi }
+            val safeDateMs = newDateEpochMs.coerceAtLeast(1L)
+
+            val updatedList = existingAccountTransactions.map { tx ->
+                if (tx.id == originalTransaction.id) {
+                    tx.copy(
+                        transactionDateEpochMs = safeDateMs,
+                        dateLabel = formatPassbookDate(safeDateMs),
+                        direction = newDirection.name,
+                        amount = newAmount,
+                        description = cleanDesc,
+                        sandiCode = cleanSandi
+                    )
+                } else {
+                    tx
+                }
+            }
+
+            val recomputed = computeChronologicalPassbook(updatedList)
+            val editedRunning = recomputed.firstOrNull { it.transaction.id == originalTransaction.id }
+                ?.computedRunningBalance ?: 0L
+            val newTotal = (recomputed.lastOrNull()?.computedRunningBalance ?: 0L)
+                .coerceIn(0L, 10_000_000_000L)
+
+            val batch = db.batch()
+            batch.update(
+                txCol(uid).document(originalTransaction.id),
+                mapOf(
+                    "transactionDateEpochMs" to safeDateMs,
+                    "dateLabel" to formatPassbookDate(safeDateMs),
+                    "sandiCode" to cleanSandi,
+                    "description" to cleanDesc,
+                    "direction" to newDirection.name,
+                    "amount" to newAmount,
+                    "savingsType" to originalTransaction.savingsTypeEnum.name,
+                    "runningBalance" to editedRunning.coerceIn(0L, 10_000_000_000L),
+                    "verified" to originalTransaction.verified,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+
+            recomputed
+                .filter { it.transaction.id != originalTransaction.id && it.transaction.runningBalance != it.computedRunningBalance }
+                .take(400)
+                .forEach { row ->
+                    batch.update(
+                        txCol(uid).document(row.transaction.id),
+                        mapOf(
+                            "runningBalance" to row.computedRunningBalance.coerceIn(0L, 10_000_000_000L),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+
+            batch.update(
+                coopsCol(uid).document(account.id),
+                mapOf(
+                    "simpananPokok" to 0L,
+                    "simpananWajib" to 0L,
+                    "tabunganSukarela" to newTotal,
+                    "totalBalance" to newTotal,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
     }
@@ -331,7 +535,7 @@ class KoperasiRepository(
         return try {
             val uid = requireUserId(userId)
             require(transactionId.isNotBlank()) { "ID transaksi tidak valid." }
-            db.collection("users").document(uid).collection("transactions").document(transactionId)
+            txCol(uid).document(transactionId)
                 .update(
                     mapOf(
                         "verified" to newVerified,
@@ -350,43 +554,44 @@ class KoperasiRepository(
 
     suspend fun deleteTransactionAndAdjustBalance(
         userId: String,
-        cooperative: CooperativeAccount,
+        account: CooperativeAccount,
+        existingAccountTransactions: List<SavingsTransaction>,
         transaction: SavingsTransaction
     ): Result<Unit> {
         val docPath = "users/$userId/transactions/${transaction.id}"
         return try {
             val uid = requireUserId(userId)
-            var newPokok = cooperative.simpananPokok
-            var newWajib = cooperative.simpananWajib
-            var newSukarela = cooperative.tabunganSukarela
-
-            val delta = if (transaction.directionEnum == TransactionDirection.KREDIT) {
-                -transaction.amount
-            } else {
-                transaction.amount
-            }
-
-            when (transaction.savingsTypeEnum) {
-                SavingsType.SIMPANAN_POKOK -> newPokok = (newPokok + delta).coerceAtLeast(0L)
-                SavingsType.SIMPANAN_WAJIB -> newWajib = (newWajib + delta).coerceAtLeast(0L)
-                SavingsType.TABUNGAN_SUKARELA -> newSukarela = (newSukarela + delta).coerceAtLeast(0L)
-            }
-            val newTotal = newPokok + newWajib + newSukarela
+            val remaining = existingAccountTransactions.filter { it.id != transaction.id }
+            val recomputed = computeChronologicalPassbook(remaining)
+            val newTotal = (recomputed.lastOrNull()?.computedRunningBalance ?: 0L)
+                .coerceIn(0L, 10_000_000_000L)
 
             val batch = db.batch()
-            val coopRef = db.collection("users").document(uid).collection("cooperatives").document(cooperative.id)
+            batch.delete(txCol(uid).document(transaction.id))
             batch.update(
-                coopRef,
+                coopsCol(uid).document(account.id),
                 mapOf(
-                    "simpananPokok" to newPokok,
-                    "simpananWajib" to newWajib,
-                    "tabunganSukarela" to newSukarela,
+                    "simpananPokok" to 0L,
+                    "simpananWajib" to 0L,
+                    "tabunganSukarela" to newTotal,
                     "totalBalance" to newTotal,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
-            val txRef = db.collection("users").document(uid).collection("transactions").document(transaction.id)
-            batch.delete(txRef)
+
+            recomputed
+                .filter { it.transaction.runningBalance != it.computedRunningBalance }
+                .take(400)
+                .forEach { row ->
+                    batch.update(
+                        txCol(uid).document(row.transaction.id),
+                        mapOf(
+                            "runningBalance" to row.computedRunningBalance.coerceIn(0L, 10_000_000_000L),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+
             batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -397,19 +602,22 @@ class KoperasiRepository(
         }
     }
 
-    suspend fun seedInitialDataIfEmpty(userId: String, memberDisplayName: String): Result<Unit> {
+    suspend fun seedSampleData(
+        userId: String,
+        ownerDisplayName: String,
+        onlyIfEmpty: Boolean
+    ): Result<Boolean> {
         val path = "users/$userId/cooperatives"
         return try {
             val uid = requireUserId(userId)
-            val existing = db.collection("users").document(uid).collection("cooperatives")
-                .limit(1)
-                .get()
-                .await()
-            if (!existing.isEmpty) {
-                return Result.success(Unit)
+            if (onlyIfEmpty) {
+                val existing = coopsCol(uid).limit(1).get().await()
+                if (!existing.isEmpty) {
+                    return Result.success(false)
+                }
             }
 
-            val cleanMemberName = memberDisplayName.trim().ifEmpty { "Anggota Koperasi" }.take(60)
+            val cleanOwner = ownerDisplayName.trim().ifEmpty { "Pemilik Rekening" }.take(60)
             val now = Calendar.getInstance()
             fun daysAgoMs(days: Int): Long {
                 val cal = (now.clone() as Calendar)
@@ -420,63 +628,63 @@ class KoperasiRepository(
             val batch = db.batch()
 
             // 1. Koperasi Eco-Tembakau Tingwe
-            val coop1Id = "coop_eco_tembakau_tingwe"
-            val coop1Name = "Koperasi Eco-Tembakau Tingwe"
+            val acc1Id = "coop_sample_tingwe"
+            val acc1Name = "Koperasi Eco-Tembakau Tingwe"
             batch.set(
-                db.collection("users").document(uid).collection("cooperatives").document(coop1Id),
+                coopsCol(uid).document(acc1Id),
                 mapOf(
                     "userId" to uid,
-                    "name" to coop1Name,
-                    "memberNumber" to "KOP-TW-2023-0148",
-                    "memberName" to cleanMemberName,
-                    "branchOrLocation" to "Unit Temanggung Selatan",
+                    "name" to acc1Name,
+                    "memberNumber" to "KOP-TW-0148-992",
+                    "memberName" to cleanOwner,
+                    "branchOrLocation" to "Jl. Raya Parakan No. 18, Temanggung",
                     "themeColorKey" to CooperativeThemeColor.LEAF_GREEN.name,
-                    "simpananPokok" to 500_000L,
-                    "simpananWajib" to 1_500_000L,
-                    "tabunganSukarela" to 3_450_000L,
-                    "totalBalance" to 5_450_000L,
+                    "simpananPokok" to 0L,
+                    "simpananWajib" to 0L,
+                    "tabunganSukarela" to 4_250_000L,
+                    "totalBalance" to 4_250_000L,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
 
-            // 2. Koperasi Simpan Pinjam Desa Makmur
-            val coop2Id = "coop_ksp_desa_makmur"
-            val coop2Name = "KSP Desa Makmur"
+            // 2. KSP Sejahtera Mandiri
+            val acc2Id = "coop_sample_ksp_mandiri"
+            val acc2Name = "KSP Sejahtera Mandiri"
             batch.set(
-                db.collection("users").document(uid).collection("cooperatives").document(coop2Id),
+                coopsCol(uid).document(acc2Id),
                 mapOf(
                     "userId" to uid,
-                    "name" to coop2Name,
-                    "memberNumber" to "KSP-DM-2021-0892",
-                    "memberName" to cleanMemberName,
-                    "branchOrLocation" to "Desa Wonoboyo",
-                    "themeColorKey" to CooperativeThemeColor.TOBACCO_BROWN.name,
-                    "simpananPokok" to 250_000L,
-                    "simpananWajib" to 1_100_000L,
-                    "tabunganSukarela" to 1_850_000L,
-                    "totalBalance" to 3_200_000L,
+                    "name" to acc2Name,
+                    "memberNumber" to "2024-8812-0041",
+                    "memberName" to cleanOwner,
+                    "branchOrLocation" to "Jl. Diponegoro No. 45, Magelang",
+                    "themeColorKey" to CooperativeThemeColor.TEAL_HERITAGE.name,
+                    "simpananPokok" to 0L,
+                    "simpananWajib" to 0L,
+                    "tabunganSukarela" to 2_650_000L,
+                    "totalBalance" to 2_650_000L,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
 
-            // 3. Koperasi Tani Lestari Nusantara
-            val coop3Id = "coop_tani_lestari"
-            val coop3Name = "Koperasi Tani Lestari"
+            // 3. Bank BRI Unit Kota
+            val acc3Id = "coop_sample_bri_unit"
+            val acc3Name = "Bank BRI Unit Kota"
             batch.set(
-                db.collection("users").document(uid).collection("cooperatives").document(coop3Id),
+                coopsCol(uid).document(acc3Id),
                 mapOf(
                     "userId" to uid,
-                    "name" to coop3Name,
-                    "memberNumber" to "KTN-2024-0317",
-                    "memberName" to cleanMemberName,
-                    "branchOrLocation" to "Cabang Parakan",
+                    "name" to acc3Name,
+                    "memberNumber" to "0102-01-048291-50-7",
+                    "memberName" to cleanOwner,
+                    "branchOrLocation" to "Jl. Jend. Sudirman No. 12, Temanggung",
                     "themeColorKey" to CooperativeThemeColor.HARVEST_GOLD.name,
-                    "simpananPokok" to 300_000L,
-                    "simpananWajib" to 750_000L,
-                    "tabunganSukarela" to 1_250_000L,
-                    "totalBalance" to 2_300_000L,
+                    "simpananPokok" to 0L,
+                    "simpananWajib" to 0L,
+                    "tabunganSukarela" to 3_100_000L,
+                    "totalBalance" to 3_100_000L,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -489,39 +697,37 @@ class KoperasiRepository(
                 val daysAgo: Int,
                 val sandi: String,
                 val desc: String,
-                val type: SavingsType,
                 val dir: TransactionDirection,
                 val amount: Long,
-                val running: Long,
-                val verified: Boolean
+                val running: Long
             )
 
             val seedTransactions = listOf(
-                // Coop 1 history (ends at 5.450.000)
-                SeedTx("tx_seed_01", coop1Id, coop1Name, 140, "SMP", "Setoran Simpanan Pokok Anggota Baru", SavingsType.SIMPANAN_POKOK, TransactionDirection.KREDIT, 500_000L, 500_000L, true),
-                SeedTx("tx_seed_02", coop1Id, coop1Name, 110, "SMW", "Simpanan Wajib Triwulan I-III", SavingsType.SIMPANAN_WAJIB, TransactionDirection.KREDIT, 1_250_000L, 1_750_000L, true),
-                SeedTx("tx_seed_03", coop1Id, coop1Name, 75, "STR", "Hasil Panen Tembakau Rajangan Kering", SavingsType.TABUNGAN_SUKARELA, TransactionDirection.KREDIT, 2_800_000L, 4_550_000L, true),
-                SeedTx("tx_seed_04", coop1Id, coop1Name, 48, "TRK", "Penarikan Pembelian Pupuk Organik", SavingsType.TABUNGAN_SUKARELA, TransactionDirection.DEBET, 600_000L, 3_950_000L, true),
-                SeedTx("tx_seed_05", coop1Id, coop1Name, 22, "SHU", "Pembagian SHU Anggota Tahun Buku", SavingsType.TABUNGAN_SUKARELA, TransactionDirection.KREDIT, 750_000L, 4_700_000L, true),
-                SeedTx("tx_seed_06", coop1Id, coop1Name, 9, "SMW", "Setoran Simpanan Wajib Bulan Berjalan", SavingsType.SIMPANAN_WAJIB, TransactionDirection.KREDIT, 250_000L, 4_950_000L, true),
-                SeedTx("tx_seed_07", coop1Id, coop1Name, 2, "STR", "Setoran Rutin Tingwe Eco-Pack", SavingsType.TABUNGAN_SUKARELA, TransactionDirection.KREDIT, 500_000L, 5_450_000L, false),
+                // Rekening 1 -> 4.250.000
+                SeedTx("tx_seed_s01", acc1Id, acc1Name, 95, "SLD", "Setoran Awal Buku Tabungan", TransactionDirection.KREDIT, 1_000_000L, 1_000_000L),
+                SeedTx("tx_seed_s02", acc1Id, acc1Name, 70, "STR", "Nabung Mingguan Tunai", TransactionDirection.KREDIT, 750_000L, 1_750_000L),
+                SeedTx("tx_seed_s03", acc1Id, acc1Name, 45, "STR", "Setoran Hasil Usaha", TransactionDirection.KREDIT, 1_500_000L, 3_250_000L),
+                SeedTx("tx_seed_s04", acc1Id, acc1Name, 28, "TRK", "Tarik Tunai Kebutuhan Mendadak", TransactionDirection.DEBET, 500_000L, 2_750_000L),
+                SeedTx("tx_seed_s05", acc1Id, acc1Name, 11, "STR", "Setoran Rutin Bulanan", TransactionDirection.KREDIT, 1_000_000L, 3_750_000L),
+                SeedTx("tx_seed_s06", acc1Id, acc1Name, 3, "STR", "Nabung via Loket Koperasi", TransactionDirection.KREDIT, 500_000L, 4_250_000L),
 
-                // Coop 2 history (ends at 3.200.000)
-                SeedTx("tx_seed_08", coop2Id, coop2Name, 125, "SMP", "Simpanan Pokok & Administrasi", SavingsType.SIMPANAN_POKOK, TransactionDirection.KREDIT, 250_000L, 250_000L, true),
-                SeedTx("tx_seed_09", coop2Id, coop2Name, 64, "SMW", "Akumulasi Simpanan Wajib Desa", SavingsType.SIMPANAN_WAJIB, TransactionDirection.KREDIT, 1_100_000L, 1_350_000L, true),
-                SeedTx("tx_seed_10", coop2Id, coop2Name, 30, "STR", "Tabungan Panen Palawija", SavingsType.TABUNGAN_SUKARELA, TransactionDirection.KREDIT, 2_250_000L, 3_600_000L, true),
-                SeedTx("tx_seed_11", coop2Id, coop2Name, 12, "TRK", "Penarikan Dana Kegiatan Warga", SavingsType.TABUNGAN_SUKARELA, TransactionDirection.DEBET, 400_000L, 3_200_000L, true),
+                // Rekening 2 -> 2.650.000
+                SeedTx("tx_seed_s07", acc2Id, acc2Name, 80, "SLD", "Pembukaan Rekening Tabungan", TransactionDirection.KREDIT, 800_000L, 800_000L),
+                SeedTx("tx_seed_s08", acc2Id, acc2Name, 42, "STR", "Setoran Tabungan Bulanan", TransactionDirection.KREDIT, 1_200_000L, 2_000_000L),
+                SeedTx("tx_seed_s09", acc2Id, acc2Name, 19, "TRK", "Tarik Sebagian Saldo", TransactionDirection.DEBET, 350_000L, 1_650_000L),
+                SeedTx("tx_seed_s10", acc2Id, acc2Name, 5, "STR", "Nabung Akhir Pekan", TransactionDirection.KREDIT, 1_000_000L, 2_650_000L),
 
-                // Coop 3 history (ends at 2.300.000)
-                SeedTx("tx_seed_12", coop3Id, coop3Name, 90, "SMP", "Simpanan Pokok Tani Lestari", SavingsType.SIMPANAN_POKOK, TransactionDirection.KREDIT, 300_000L, 300_000L, true),
-                SeedTx("tx_seed_13", coop3Id, coop3Name, 35, "SMW", "Simpanan Wajib Kelompok Tani", SavingsType.SIMPANAN_WAJIB, TransactionDirection.KREDIT, 750_000L, 1_050_000L, true),
-                SeedTx("tx_seed_14", coop3Id, coop3Name, 5, "STR", "Setoran Hasil Kemitraan Bibit", SavingsType.TABUNGAN_SUKARELA, TransactionDirection.KREDIT, 1_250_000L, 2_300_000L, true)
+                // Rekening 3 -> 3.100.000
+                SeedTx("tx_seed_s11", acc3Id, acc3Name, 60, "SLD", "Saldo Awal Simpedes", TransactionDirection.KREDIT, 1_500_000L, 1_500_000L),
+                SeedTx("tx_seed_s12", acc3Id, acc3Name, 30, "STR", "Transfer Sisihan Gaji", TransactionDirection.KREDIT, 1_250_000L, 2_750_000L),
+                SeedTx("tx_seed_s13", acc3Id, acc3Name, 14, "TRK", "Tarik ATM", TransactionDirection.DEBET, 400_000L, 2_350_000L),
+                SeedTx("tx_seed_s14", acc3Id, acc3Name, 2, "STR", "Setor Tunai Agen BRILink", TransactionDirection.KREDIT, 750_000L, 3_100_000L)
             )
 
             seedTransactions.forEach { tx ->
                 val dateMs = daysAgoMs(tx.daysAgo)
                 batch.set(
-                    db.collection("users").document(uid).collection("transactions").document(tx.id),
+                    txCol(uid).document(tx.id),
                     mapOf(
                         "userId" to uid,
                         "cooperativeId" to tx.coopId,
@@ -530,11 +736,11 @@ class KoperasiRepository(
                         "dateLabel" to formatPassbookDate(dateMs),
                         "sandiCode" to tx.sandi,
                         "description" to tx.desc,
-                        "savingsType" to tx.type.name,
+                        "savingsType" to SavingsType.TABUNGAN_SUKARELA.name,
                         "direction" to tx.dir.name,
                         "amount" to tx.amount,
                         "runningBalance" to tx.running,
-                        "verified" to tx.verified,
+                        "verified" to true,
                         "source" to TransactionSource.SEED.name,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -543,7 +749,7 @@ class KoperasiRepository(
             }
 
             batch.commit().await()
-            Result.success(Unit)
+            Result.success(true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

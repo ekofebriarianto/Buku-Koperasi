@@ -4,8 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,8 +39,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,7 +61,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -75,12 +78,17 @@ import com.example.R
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.buildLoginDiagnostics
 import com.example.auth.onGoogleSignInClicked
-import kotlinx.coroutines.launch
+import com.example.ui.theme.AccentCyanGlow
+import com.example.ui.theme.AccentEmeraldGlow
+import com.example.ui.theme.VaultMidnightEnd
+import com.example.ui.theme.VaultMidnightMid
+import com.example.ui.theme.VaultMidnightStart
 
 @Composable
 fun AuthScreen(onAuthSuccess: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val isDark = isSystemInDarkTheme()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -194,35 +202,69 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                            MaterialTheme.colorScheme.background,
-                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                    if (isDark) {
+                        Brush.verticalGradient(
+                            listOf(VaultMidnightStart, VaultMidnightMid, MaterialTheme.colorScheme.background)
                         )
-                    )
+                    } else {
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                MaterialTheme.colorScheme.background,
+                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                            )
+                        )
+                    }
                 )
-                .padding(innerPadding)
-                .padding(24.dp),
+                .padding(innerPadding),
             contentAlignment = Alignment.Center
         ) {
+            // Luminous ambient backdrop glow
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            AccentEmeraldGlow.copy(alpha = if (isDark) 0.16f else 0.12f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.85f, size.height * 0.14f),
+                        radius = size.width * 0.65f
+                    ),
+                    radius = size.width * 0.65f,
+                    center = Offset(size.width * 0.85f, size.height * 0.14f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            AccentCyanGlow.copy(alpha = if (isDark) 0.12f else 0.1f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.12f, size.height * 0.82f),
+                        radius = size.width * 0.6f
+                    ),
+                    radius = size.width * 0.6f,
+                    center = Offset(size.width * 0.12f, size.height * 0.82f)
+                )
+            }
+
             Column(
                 modifier = Modifier
                     .widthIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 Surface(
                     shape = CircleShape,
-                    tonalElevation = 6.dp,
-                    shadowElevation = 8.dp,
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.size(144.dp)
+                    border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                    shadowElevation = 10.dp,
+                    color = if (isDark) VaultMidnightEnd else MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.size(126.dp)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.logo_koperasi_tingwe),
-                        contentDescription = "Logo Koperasi Eco-Tembakau Tingwe",
+                        contentDescription = "Logo Buku Koperasi",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
@@ -232,54 +274,61 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            text = "DIGITAL PASSBOOK VAULT",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = "Buku Koperasi",
                         style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Koperasi Eco-Tembakau Tingwe & Multi-Koperasi",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Catat, pantau, dan simpan buku tabungan anggota lintas koperasi secara terpusat, aman, dan rapi.",
+                        text = "Catat tabungan pribadi di berbagai bank & koperasi dalam satu buku tabungan digital.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                 }
 
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    shape = MaterialTheme.shapes.large,
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                Surface(
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.92f else 0.98f),
+                    shape = RoundedCornerShape(22.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    tonalElevation = 2.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         FeatureRow(
                             icon = Icons.Filled.AccountBalanceWallet,
-                            title = "Dasbor Lintas Koperasi",
-                            subtitle = "Pantau Simpanan Pokok, Wajib & Sukarela dalam satu tampilan."
+                            title = "Saldo Total Gabungan",
+                            subtitle = "Pantau semua rekening bank & koperasi pribadi dalam satu layar."
+                        )
+                        FeatureRow(
+                            icon = Icons.AutoMirrored.Filled.MenuBook,
+                            title = "Model Buku Tabungan Asli",
+                            subtitle = "Tabel mutasi tanggal, debet, kredit & saldo otomatis plus cetak PDF."
                         )
                         FeatureRow(
                             icon = Icons.Filled.DocumentScanner,
                             title = "Scan Struk Otomatis (AI)",
-                            subtitle = "Foto atau pilih struk setoran untuk mengisi buku kas seketika."
-                        )
-                        FeatureRow(
-                            icon = Icons.AutoMirrored.Filled.MenuBook,
-                            title = "Buku Tabungan Resmi (Passbook)",
-                            subtitle = "Tabel mutasi Debet, Kredit, Saldo, Paraf, dan Cetak PDF."
+                            subtitle = "Foto slip setoran/penarikan untuk mencatat langsung ke rekening."
                         )
                     }
                 }
@@ -449,8 +498,8 @@ private fun FeatureRow(
     ) {
         Surface(
             color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.size(38.dp)
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.size(40.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -465,6 +514,7 @@ private fun FeatureRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(

@@ -27,18 +27,18 @@ class ReceiptOcrRepository {
 
     private val receiptSchema = Schema.obj(
         properties = mapOf(
-            "cooperativeName" to Schema.string(description = "Nama koperasi atau unit tempat transaksi pada struk"),
+            "cooperativeName" to Schema.string(description = "Nama bank, koperasi, atau unit tempat transaksi pada struk"),
             "transactionDateIso" to Schema.string(description = "Tanggal transaksi format YYYY-MM-DD, gunakan tanggal hari ini jika tidak terbaca"),
             "direction" to Schema.enumeration(
                 values = listOf("KREDIT", "DEBET"),
-                description = "KREDIT jika setoran/tabungan masuk/SHU, DEBET jika penarikan/tarik tunai"
+                description = "KREDIT jika setor/nabung/transfer masuk/bunga/SHU, DEBET jika tarik tunai/keluar"
             ),
             "savingsType" to Schema.enumeration(
                 values = listOf("SIMPANAN_POKOK", "SIMPANAN_WAJIB", "TABUNGAN_SUKARELA"),
-                description = "Jenis tabungan koperasi yang sesuai"
+                description = "Gunakan TABUNGAN_SUKARELA secara default untuk tabungan umum"
             ),
             "amountRupiah" to Schema.integer(description = "Nominal uang dalam Rupiah bulat positif tanpa titik/koma"),
-            "sandiCode" to Schema.string(description = "Kode sandi singkat 3 huruf: STR, TRK, SMP, SMW, atau SHU"),
+            "sandiCode" to Schema.string(description = "Kode sandi singkat 3 huruf: STR (setor), TRK (tarik), TRF (transfer), SHU, atau BNG"),
             "description" to Schema.string(description = "Ringkasan keterangan transaksi singkat dalam Bahasa Indonesia"),
             "confidenceNote" to Schema.string(description = "Catatan singkat bagian mana yang terbaca atau perlu dicek ulang")
         )
@@ -59,16 +59,16 @@ class ReceiptOcrRepository {
         return try {
             val scaledBitmap = scaleBitmapForAi(bitmap, maxDim = 1280)
             val promptText = """
-                Anda adalah asisten pencatat buku tabungan koperasi Indonesia.
-                Baca foto struk / bukti transaksi koperasi berikut secara teliti.
+                Anda adalah asisten pencatat buku tabungan pribadi (bank & koperasi Indonesia).
+                Baca foto struk / slip setoran / bukti ATM / bukti transfer berikut secara teliti.
                 Ekstrak:
-                1. Nama koperasi atau tempat transaksi (contoh: Koperasi Eco-Tembakau Tingwe, KSP Desa Makmur, dll).
+                1. Nama bank atau koperasi tempat transaksi (contoh: Koperasi Tingwe, KSP Sejahtera, Bank BRI, BCA, Mandiri, BMT, dll).
                 2. Tanggal transaksi dalam format YYYY-MM-DD.
-                3. Jenis arah transaksi: KREDIT (setor, setoran, simpanan, SHU, masuk) atau DEBET (tarik, penarikan, keluar).
-                4. Jenis simpanan: SIMPANAN_POKOK, SIMPANAN_WAJIB, atau TABUNGAN_SUKARELA.
+                3. Arah transaksi: KREDIT (setor, setoran tunai, nabung, masuk, SHU, bunga) atau DEBET (tarik, tarik tunai, penarikan, keluar).
+                4. Jenis simpanan: gunakan TABUNGAN_SUKARELA untuk tabungan umum, atau SIMPANAN_POKOK/SIMPANAN_WAJIB jika tertulis jelas.
                 5. Nominal angka Rupiah bulat (tanpa Rp, titik, atau koma).
-                6. Kode sandi buku tabungan 3 huruf (STR/TRK/SMP/SMW/SHU).
-                7. Keterangan ringkas dan catatan kejelasan struk.
+                6. Kode sandi singkat 3 huruf (STR/TRK/TRF/SHU).
+                7. Keterangan singkat yang mudah dipahami penabung dan catatan kejelasan struk.
             """.trimIndent()
 
             val response = withTimeout(60_000L) {
@@ -81,7 +81,7 @@ class ReceiptOcrRepository {
             }
 
             val rawJson = response.text
-                ?: return Result.failure(IllegalStateException("Gemini tidak mengembalikan teks hasil baca struk."))
+                ?: return Result.failure(IllegalStateException("AI tidak mengembalikan hasil baca struk."))
 
             val json = JSONObject(rawJson)
             val parsed = ExtractedReceiptData(
@@ -91,7 +91,7 @@ class ReceiptOcrRepository {
                 savingsType = SavingsType.safeFrom(json.optString("savingsType", "TABUNGAN_SUKARELA")),
                 amountRupiah = json.optLong("amountRupiah", 0L).coerceAtLeast(0L),
                 sandiCode = json.optString("sandiCode", "STR").trim().uppercase().take(12),
-                description = json.optString("description", "Setoran Struk Koperasi").trim().take(160),
+                description = json.optString("description", "Setoran Tabungan").trim().take(160),
                 confidenceNote = json.optString("confidenceNote", "Struk berhasil dipindai.").trim().take(200)
             )
             Result.success(parsed)

@@ -235,3 +235,52 @@ test("Cross-user isolation: Bob cannot read or mutate Alice data", async () => {
       .delete()
   );
 });
+
+test("Owner can edit transaction fields, sync cooperativeName, and store 120-char address", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const coopRef = aliceDb
+    .collection("users")
+    .doc(ALICE_UID)
+    .collection("cooperatives")
+    .doc("coop_personal");
+  const txRef = aliceDb
+    .collection("users")
+    .doc(ALICE_UID)
+    .collection("transactions")
+    .doc("tx_edit_01");
+
+  const longAddress =
+    "Jl. Jenderal Ahmad Yani No. 124, RT 03/RW 05, Kelurahan Kertosari, Kecamatan Temanggung, Jawa Tengah 56217 - Gedung Baru";
+  const batch = aliceDb.batch();
+  batch.set(
+    coopRef,
+    sampleCooperative(ALICE_UID, {
+      branchOrLocation: longAddress,
+      simpananPokok: 0,
+      simpananWajib: 0,
+      tabunganSukarela: 500000,
+      totalBalance: 500000,
+    })
+  );
+  batch.set(txRef, sampleTransaction(ALICE_UID, "coop_personal", { amount: 500000, runningBalance: 500000 }));
+  await assertSucceeds(batch.commit());
+
+  await assertSucceeds(
+    txRef.update({
+      description: "Koreksi nominal setoran",
+      direction: "DEBET",
+      sandiCode: "TRK",
+      amount: 150000,
+      runningBalance: 0,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  await assertSucceeds(
+    txRef.update({
+      cooperativeName: "Bank BRI Unit Kota",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+

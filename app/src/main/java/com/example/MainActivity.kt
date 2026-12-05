@@ -1,6 +1,5 @@
 package com.example
 
-import android.app.Application
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -23,9 +22,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +64,8 @@ import com.example.auth.signOutUser
 import com.example.data.CooperativeAccount
 import com.example.data.KoperasiRepository
 import com.example.data.ReceiptOcrRepository
+import com.example.data.SavingsType
+import com.example.data.TransactionSource
 import com.example.data.configureAppCheck
 import com.example.ui.MainViewModel
 import com.example.ui.UiState
@@ -82,7 +83,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
 private enum class AppTab(val label: String) {
-    DASHBOARD("Beranda"),
+    DASHBOARD("Rekening"),
     SCAN("Scan Struk"),
     PASSBOOK("Buku Kas")
 }
@@ -127,7 +128,7 @@ private fun AppRoot() {
         )
     } else {
         val uid = user.uid
-        val displayName = user.displayName ?: user.email?.substringBefore("@") ?: "Anggota Koperasi"
+        val displayName = user.displayName ?: user.email?.substringBefore("@") ?: "Pemilik Rekening"
         key(uid) {
             AuthenticatedKoperasiApp(
                 currentUserId = uid,
@@ -152,10 +153,11 @@ private fun AuthenticatedKoperasiApp(
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
-                } as Application
+                }
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
                 MainViewModel(
+                    appContext = app,
                     repository = KoperasiRepository(db),
                     ocrRepository = ReceiptOcrRepository(),
                     updateRepository = GitHubUpdateRepository(app),
@@ -171,6 +173,7 @@ private fun AuthenticatedKoperasiApp(
     val ocrState by viewModel.ocrState.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    val hideBalances by viewModel.hideBalances.collectAsStateWithLifecycle()
     val configuredRepo by viewModel.configuredRepo.collectAsStateWithLifecycle()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
     val updateResult by viewModel.updateResult.collectAsStateWithLifecycle()
@@ -178,8 +181,10 @@ private fun AuthenticatedKoperasiApp(
     val skippedVersion by viewModel.skippedVersion.collectAsStateWithLifecycle()
 
     var activeTab by remember { mutableStateOf(AppTab.DASHBOARD) }
-    var selectedPassbookCoopId by remember { mutableStateOf<String?>(null) }
+    var selectedAccountId by remember { mutableStateOf<String?>(null) }
+    var scanPreselectedAccountId by remember { mutableStateOf<String?>(null) }
     var scanInitialManualMode by remember { mutableStateOf(false) }
+    var scanOpenedFromPassbook by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
 
     val availableRelease = (updateResult as? UpdateCheckResult.UpdateAvailable)
@@ -203,7 +208,12 @@ private fun AuthenticatedKoperasiApp(
 
     if (activeTab != AppTab.DASHBOARD) {
         BackHandler {
-            activeTab = AppTab.DASHBOARD
+            if (activeTab == AppTab.SCAN && scanOpenedFromPassbook) {
+                scanOpenedFromPassbook = false
+                activeTab = AppTab.PASSBOOK
+            } else {
+                activeTab = AppTab.DASHBOARD
+            }
         }
     }
 
@@ -215,13 +225,17 @@ private fun AuthenticatedKoperasiApp(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 if (!useNavRail) {
-                    NavigationBar {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         AppTab.entries.forEach { tab ->
                             val selected = activeTab == tab
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = {
-                                    if (tab == AppTab.SCAN) scanInitialManualMode = false
+                                    if (tab == AppTab.SCAN) {
+                                        scanInitialManualMode = false
+                                        scanPreselectedAccountId = null
+                                        scanOpenedFromPassbook = false
+                                    }
                                     activeTab = tab
                                 },
                                 icon = {
@@ -245,6 +259,7 @@ private fun AuthenticatedKoperasiApp(
             ) {
                 if (useNavRail) {
                     NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxHeight(),
                         header = {
                             Column(
@@ -253,7 +268,7 @@ private fun AuthenticatedKoperasiApp(
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.logo_koperasi_tingwe),
-                                    contentDescription = "Logo Koperasi Eco-Tembakau Tingwe",
+                                    contentDescription = "Logo Buku Koperasi",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .size(46.dp)
@@ -261,7 +276,7 @@ private fun AuthenticatedKoperasiApp(
                                 )
                                 Spacer(modifier = Modifier.size(6.dp))
                                 Text(
-                                    text = "Tingwe",
+                                    text = "Tabungan",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -277,7 +292,11 @@ private fun AuthenticatedKoperasiApp(
                                 NavigationRailItem(
                                     selected = selected,
                                     onClick = {
-                                        if (tab == AppTab.SCAN) scanInitialManualMode = false
+                                        if (tab == AppTab.SCAN) {
+                                            scanInitialManualMode = false
+                                            scanPreselectedAccountId = null
+                                            scanOpenedFromPassbook = false
+                                        }
                                         activeTab = tab
                                     },
                                     icon = {
@@ -301,40 +320,68 @@ private fun AuthenticatedKoperasiApp(
                                 cooperativesState = cooperativesState,
                                 transactionsState = transactionsState,
                                 memberDisplayName = memberDisplayName,
+                                hideBalances = hideBalances,
                                 isSaving = isSaving,
-                                onOpenPassbook = { coopId ->
-                                    selectedPassbookCoopId = coopId
+                                onToggleHideBalances = viewModel::toggleHideBalances,
+                                onOpenPassbook = { accountId ->
+                                    selectedAccountId = accountId
                                     activeTab = AppTab.PASSBOOK
                                 },
                                 onNavigateToScan = { manualMode ->
                                     scanInitialManualMode = manualMode
+                                    scanPreselectedAccountId = null
+                                    scanOpenedFromPassbook = false
                                     activeTab = AppTab.SCAN
                                 },
-                                onAddCooperative = { name, memberNo, memberName, branch, color, pokok, wajib, sukarela ->
-                                    viewModel.addCooperative(
+                                onAddAccount = { name, number, owner, address, color, initialBal ->
+                                    viewModel.addAccount(
                                         name = name,
-                                        memberNumber = memberNo,
-                                        memberName = memberName,
-                                        branchOrLocation = branch,
+                                        accountNumber = number,
+                                        ownerName = owner,
+                                        address = address,
                                         themeColor = color,
-                                        initialPokok = pokok,
-                                        initialWajib = wajib,
-                                        initialSukarela = sukarela
+                                        initialBalance = initialBal
                                     )
                                 },
-                                onUpdateCooperative = { coopId, name, memberNo, memberName, branch, color ->
-                                    viewModel.updateCooperativeMetadata(
-                                        coopId = coopId,
+                                onUpdateAccount = { accountId, name, number, owner, address, color ->
+                                    viewModel.updateAccount(
+                                        accountId = accountId,
                                         name = name,
-                                        memberNumber = memberNo,
-                                        memberName = memberName,
-                                        branchOrLocation = branch,
+                                        accountNumber = number,
+                                        ownerName = owner,
+                                        address = address,
                                         themeColor = color
                                     )
                                 },
+                                onDeleteAccount = { account ->
+                                    viewModel.deleteAccount(account) {
+                                        if (selectedAccountId == account.id) {
+                                            selectedAccountId = null
+                                        }
+                                    }
+                                },
+                                onDeleteAllSampleData = {
+                                    viewModel.deleteAllSampleData {
+                                        if (cooperatives.firstOrNull { it.id == selectedAccountId }?.isSampleAccount == true) {
+                                            selectedAccountId = null
+                                        }
+                                    }
+                                },
+                                onLoadSampleData = viewModel::loadSampleDataManually,
+                                onUpdateTransaction = { acc, orig, dateMs, dir, amount, desc, sandi ->
+                                    viewModel.updateTransaction(
+                                        account = acc,
+                                        originalTransaction = orig,
+                                        newDateEpochMs = dateMs,
+                                        newDirection = dir,
+                                        newAmount = amount,
+                                        newDescription = desc,
+                                        newSandiCode = sandi
+                                    )
+                                },
                                 onToggleTransactionVerified = viewModel::toggleTransactionVerified,
-                                onDeleteTransaction = { coop, tx ->
-                                    viewModel.deleteTransaction(coop, tx)
+                                onDeleteTransaction = { acc, tx ->
+                                    viewModel.deleteTransaction(acc, tx)
                                 },
                                 availableUpdate = availableRelease,
                                 hasUnseenWhatsNew = hasUnseenWhatsNew,
@@ -351,14 +398,23 @@ private fun AuthenticatedKoperasiApp(
                         AppTab.SCAN -> {
                             ScanReceiptScreen(
                                 cooperatives = cooperatives,
+                                preselectedAccountId = scanPreselectedAccountId,
                                 initialManualMode = scanInitialManualMode,
                                 ocrState = ocrState,
                                 isSaving = isSaving,
+                                onBack = if (scanOpenedFromPassbook) {
+                                    {
+                                        scanOpenedFromPassbook = false
+                                        activeTab = AppTab.PASSBOOK
+                                    }
+                                } else {
+                                    null
+                                },
                                 onScanBitmap = viewModel::scanReceiptBitmap,
                                 onResetOcr = viewModel::resetOcrState,
-                                onSaveTransaction = { coop, dateMs, sandi, desc, type, dir, amount, src, uri, summary ->
+                                onSaveTransaction = { acc, dateMs, sandi, desc, type, dir, amount, src, uri, summary ->
                                     viewModel.recordTransaction(
-                                        cooperative = coop,
+                                        account = acc,
                                         transactionDateEpochMs = dateMs,
                                         sandiCode = sandi,
                                         description = desc,
@@ -369,7 +425,8 @@ private fun AuthenticatedKoperasiApp(
                                         receiptImageLocalUri = uri,
                                         ocrSummary = summary,
                                         onSuccess = {
-                                            selectedPassbookCoopId = coop.id
+                                            selectedAccountId = acc.id
+                                            scanOpenedFromPassbook = false
                                             activeTab = AppTab.PASSBOOK
                                         }
                                     )
@@ -381,12 +438,61 @@ private fun AuthenticatedKoperasiApp(
                             PassbookScreen(
                                 cooperatives = cooperatives,
                                 allTransactions = transactions,
-                                selectedCoopId = selectedPassbookCoopId,
-                                onSelectCoop = { selectedPassbookCoopId = it },
+                                selectedCoopId = selectedAccountId,
+                                hideBalances = hideBalances,
+                                isSaving = isSaving,
+                                onToggleHideBalances = viewModel::toggleHideBalances,
+                                onSelectCoop = { selectedAccountId = it },
                                 onBack = { activeTab = AppTab.DASHBOARD },
+                                onScanForAccount = { accountId ->
+                                    scanPreselectedAccountId = accountId
+                                    scanInitialManualMode = false
+                                    scanOpenedFromPassbook = true
+                                    activeTab = AppTab.SCAN
+                                },
+                                onAddManualTransaction = { acc, dateMs, dir, amount, desc, sandi ->
+                                    viewModel.recordTransaction(
+                                        account = acc,
+                                        transactionDateEpochMs = dateMs,
+                                        sandiCode = sandi,
+                                        description = desc,
+                                        savingsType = SavingsType.TABUNGAN_SUKARELA,
+                                        direction = dir,
+                                        amount = amount,
+                                        source = TransactionSource.MANUAL
+                                    )
+                                },
+                                onUpdateTransaction = { acc, orig, dateMs, dir, amount, desc, sandi ->
+                                    viewModel.updateTransaction(
+                                        account = acc,
+                                        originalTransaction = orig,
+                                        newDateEpochMs = dateMs,
+                                        newDirection = dir,
+                                        newAmount = amount,
+                                        newDescription = desc,
+                                        newSandiCode = sandi
+                                    )
+                                },
                                 onToggleVerified = viewModel::toggleTransactionVerified,
-                                onDeleteTransaction = { coop, tx ->
-                                    viewModel.deleteTransaction(coop, tx)
+                                onDeleteTransaction = { acc, tx ->
+                                    viewModel.deleteTransaction(acc, tx)
+                                },
+                                onUpdateAccount = { accountId, name, number, owner, address, color ->
+                                    viewModel.updateAccount(
+                                        accountId = accountId,
+                                        name = name,
+                                        accountNumber = number,
+                                        ownerName = owner,
+                                        address = address,
+                                        themeColor = color
+                                    )
+                                },
+                                onDeleteAccount = { acc ->
+                                    viewModel.deleteAccount(acc) {
+                                        if (selectedAccountId == acc.id) {
+                                            selectedAccountId = null
+                                        }
+                                    }
                                 }
                             )
                         }
@@ -409,7 +515,7 @@ private fun AuthenticatedKoperasiApp(
 }
 
 private fun tabIcon(tab: AppTab, selected: Boolean) = when (tab) {
-    AppTab.DASHBOARD -> if (selected) Icons.Filled.Dashboard else Icons.Outlined.Dashboard
+    AppTab.DASHBOARD -> if (selected) Icons.Filled.AccountBalanceWallet else Icons.Outlined.AccountBalanceWallet
     AppTab.SCAN -> if (selected) Icons.Filled.DocumentScanner else Icons.Outlined.DocumentScanner
     AppTab.PASSBOOK -> if (selected) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook
 }

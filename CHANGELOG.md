@@ -1,6 +1,19 @@
 # Changelog Buku Koperasi
 
-Semua perubahan penting pada aplikasi **Buku Koperasi (Koperasi Eco-Tembakau Tingwe)** dicatat di file ini.
+Semua perubahan penting pada aplikasi **Buku Koperasi** dicatat di file ini.
+
+## [1.2.0] - 2026-12-05
+### Baru (What's New)
+- **Desain Futuristik & Fokus Tabungan Pribadi**: Tampilan baru bergaya neo-fintech (Obsidian Vault mode gelap & Frosted Titanium mode terang) dengan tipografi geometris *Plus Jakarta Sans* dan angka monospaced *JetBrains Mono*.
+- **Total Saldo Gabungan & Privasi Saldo**: Kartu ringkasan saldo gabungan lintas bank/koperasi lengkap dengan tombol ikon mata untuk menyembunyikan/menampilkan nominal, ringkasan Total Nabung/Tarik, dan grafik pertumbuhan saldo.
+- **Database Rekening Lebih Lengkap**: Menyimpan **Nama Bank / Koperasi**, **Nomor Rekening** (sekali ketuk untuk salin), **Alamat Bank / Koperasi** (hingga 160 karakter), atas nama pemilik, dan pilihan 4 warna kartu.
+- **Tampilan Buku Tabungan (Passbook) + Input Langsung**: Membuka rekening langsung menampilkan tabel mutasi (`Tgl`, `Keterangan`, `Debet`, `Kredit`, `Saldo` terhitung kronologis), filter periode/arah, pencarian, cetak PDF, bagikan rekap, serta tombol **Scan Struk (AI)** dan **Catat Manual** langsung untuk rekening tersebut.
+- **Scan Struk Bank & Koperasi (AI)**: Pemindai struk otomatis kini mengenali slip setoran/penarikan dari bank maupun koperasi, dilengkapi pemilih tanggal kalender dan tombol nominal cepat (`50rb`, `100rb`, `200rb`, `500rb`, `1jt`).
+- **Data Contoh Fleksibel & Edit Penuh**: Data contoh awal dapat diedit, dihapus satu per satu, dihapus semua sekaligus lewat tombol **Hapus Contoh** (tidak muncul ulang otomatis), atau dimuat lagi dari menu titik tiga.
+
+### Peningkatan
+- **Edit & Hapus Transaksi Akurat**: Mengubah nominal, tanggal, arah (Debet/Kredit), atau menghapus mutasi kini otomatis menghitung ulang seluruh saldo berjalan dan saldo akhir di Firestore.
+- **Pembaruan Aturan Keamanan Firestore**: Mendukung penyimpanan alamat hingga 160 karakter, pengeditan transaksi penuh, dan sinkronisasi nama rekening pada riwayat mutasi.
 
 ## [1.1.2] - 2026-12-04
 ### Perbaikan & Peningkatan

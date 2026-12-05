@@ -1,8 +1,11 @@
 package com.example.ui.components
 
-import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,14 +22,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,14 +46,17 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -54,64 +68,94 @@ import com.example.data.CooperativeAccount
 import com.example.data.CooperativeThemeColor
 import com.example.data.SavingsTransaction
 import com.example.data.TransactionDirection
+import com.example.ui.theme.AccentBronzeGlow
+import com.example.ui.theme.AccentBronzeStart
+import com.example.ui.theme.AccentCyanGlow
+import com.example.ui.theme.AccentCyanStart
+import com.example.ui.theme.AccentEmeraldGlow
+import com.example.ui.theme.AccentEmeraldStart
+import com.example.ui.theme.AccentGoldGlow
+import com.example.ui.theme.AccentGoldStart
 import com.example.ui.theme.DebetTerracotta
-import com.example.ui.theme.HarvestGoldTertiary
+import com.example.ui.theme.DebetTerracottaDark
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.KreditEmerald
-import com.example.ui.theme.LeafGreenPrimary
-import com.example.ui.theme.TealHeritage
-import com.example.ui.theme.TobaccoBrownSecondary
+import com.example.ui.theme.KreditEmeraldDark
+import com.example.ui.theme.VaultMidnightEnd
+import com.example.ui.theme.VaultMidnightMid
+import com.example.ui.theme.VaultMidnightStart
 import com.example.util.formatFullDate
 import com.example.util.formatRupiah
 
-fun cooperativeAccentColor(themeColor: CooperativeThemeColor): Color = when (themeColor) {
-    CooperativeThemeColor.LEAF_GREEN -> LeafGreenPrimary
-    CooperativeThemeColor.TOBACCO_BROWN -> TobaccoBrownSecondary
-    CooperativeThemeColor.HARVEST_GOLD -> HarvestGoldTertiary
-    CooperativeThemeColor.TEAL_HERITAGE -> TealHeritage
-}
+private val quickAmountPresets = listOf(
+    50_000L to "50rb",
+    100_000L to "100rb",
+    200_000L to "200rb",
+    500_000L to "500rb",
+    1_000_000L to "1jt"
+)
+
+fun cooperativeAccentColor(themeColor: CooperativeThemeColor, dark: Boolean = false): Color =
+    when (themeColor) {
+        CooperativeThemeColor.LEAF_GREEN -> if (dark) AccentEmeraldGlow else AccentEmeraldStart
+        CooperativeThemeColor.TEAL_HERITAGE -> if (dark) AccentCyanGlow else AccentCyanStart
+        CooperativeThemeColor.HARVEST_GOLD -> if (dark) AccentGoldGlow else AccentGoldStart
+        CooperativeThemeColor.TOBACCO_BROWN -> if (dark) AccentBronzeGlow else AccentBronzeStart
+    }
+
+fun cooperativeCardGradient(themeColor: CooperativeThemeColor): Brush =
+    when (themeColor) {
+        CooperativeThemeColor.LEAF_GREEN -> Brush.linearGradient(
+            listOf(VaultMidnightStart, VaultMidnightEnd, AccentEmeraldStart.copy(alpha = 0.85f))
+        )
+        CooperativeThemeColor.TEAL_HERITAGE -> Brush.linearGradient(
+            listOf(VaultMidnightStart, VaultMidnightMid, AccentCyanStart.copy(alpha = 0.85f))
+        )
+        CooperativeThemeColor.HARVEST_GOLD -> Brush.linearGradient(
+            listOf(VaultMidnightStart, AccentGoldStart.copy(alpha = 0.55f), AccentGoldStart.copy(alpha = 0.9f))
+        )
+        CooperativeThemeColor.TOBACCO_BROWN -> Brush.linearGradient(
+            listOf(VaultMidnightStart, AccentBronzeStart.copy(alpha = 0.6f), AccentBronzeStart.copy(alpha = 0.92f))
+        )
+    }
 
 @Composable
-fun CooperativeFormDialog(
-    existing: CooperativeAccount?,
-    defaultMemberName: String,
-    isSaving: Boolean,
+fun AccountFormDialog(
+    initial: CooperativeAccount? = null,
+    defaultOwnerName: String = "",
+    isSaving: Boolean = false,
     onDismiss: () -> Unit,
-    onSaveNew: (
+    onDeleteRequest: (() -> Unit)? = null,
+    onConfirm: (
         name: String,
-        memberNumber: String,
-        memberName: String,
-        branch: String,
+        accountNumber: String,
+        ownerName: String,
+        address: String,
         themeColor: CooperativeThemeColor,
-        pokok: Long,
-        wajib: Long,
-        sukarela: Long
-    ) -> Unit,
-    onUpdateExisting: (
-        coopId: String,
-        name: String,
-        memberNumber: String,
-        memberName: String,
-        branch: String,
-        themeColor: CooperativeThemeColor
+        initialBalance: Long
     ) -> Unit
 ) {
-    var name by remember { mutableStateOf(existing?.name ?: "") }
-    var memberNumber by remember { mutableStateOf(existing?.memberNumber ?: "") }
-    var memberName by remember { mutableStateOf(existing?.memberName ?: defaultMemberName) }
-    var branch by remember { mutableStateOf(existing?.branchOrLocation ?: "") }
-    var selectedColor by remember { mutableStateOf(existing?.themeColor ?: CooperativeThemeColor.LEAF_GREEN) }
-    var pokokStr by remember { mutableStateOf("") }
-    var wajibStr by remember { mutableStateOf("") }
-    var sukarelaStr by remember { mutableStateOf("") }
+    val isEdit = initial != null
+    var name by remember(initial) { mutableStateOf(initial?.name ?: "") }
+    var accountNumber by remember(initial) { mutableStateOf(initial?.memberNumber ?: "") }
+    var address by remember(initial) { mutableStateOf(initial?.branchOrLocation ?: "") }
+    var ownerName by remember(initial, defaultOwnerName) {
+        mutableStateOf(initial?.memberName?.ifBlank { defaultOwnerName } ?: defaultOwnerName)
+    }
+    var selectedColor by remember(initial) {
+        mutableStateOf(initial?.themeColor ?: CooperativeThemeColor.LEAF_GREEN)
+    }
+    var initialBalanceStr by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        shape = RoundedCornerShape(24.dp),
         title = {
             Text(
-                text = if (existing == null) "Tambah Koperasi Baru" else "Edit Identitas Koperasi",
-                style = MaterialTheme.typography.headlineSmall
+                text = if (isEdit) "Edit Rekening" else "Tambah Rekening Baru",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
             )
         },
         text = {
@@ -119,98 +163,400 @@ fun CooperativeFormDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Nama Koperasi") },
-                    placeholder = { Text("Contoh: Koperasi Tani Makmur") },
+                    onValueChange = { if (it.length <= 80) name = it },
+                    label = { Text("Nama Bank / Koperasi *") },
+                    placeholder = { Text("Cth: KSP Sejahtera / Bank BRI") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("coop_name_input")
-                )
-                OutlinedTextField(
-                    value = memberNumber,
-                    onValueChange = { memberNumber = it },
-                    label = { Text("Nomor Rekening / Anggota") },
-                    placeholder = { Text("Contoh: KOP-2026-0042") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("coop_member_no_input")
-                )
-                OutlinedTextField(
-                    value = memberName,
-                    onValueChange = { memberName = it },
-                    label = { Text("Nama Anggota di Buku") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = branch,
-                    onValueChange = { branch = it },
-                    label = { Text("Unit / Desa / Cabang") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                        .testTag("account_name_input")
                 )
 
-                Text(
-                    text = "Warna Identitas Buku",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                OutlinedTextField(
+                    value = accountNumber,
+                    onValueChange = { if (it.length <= 40) accountNumber = it },
+                    label = { Text("Nomor Rekening *") },
+                    placeholder = { Text("Cth: 0123-01-045678-50-9") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("account_number_input")
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CooperativeThemeColor.entries.forEach { option ->
-                        val isChosen = option == selectedColor
-                        Surface(
-                            shape = CircleShape,
-                            color = cooperativeAccentColor(option),
-                            border = if (isChosen) {
-                                androidx.compose.foundation.BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface)
-                            } else null,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clickable { selectedColor = option }
-                        ) {}
+
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { if (it.length <= 160) address = it },
+                    label = { Text("Alamat Bank / Koperasi") },
+                    placeholder = { Text("Cth: Jl. Diponegoro No. 45, Temanggung") },
+                    maxLines = 2,
+                    supportingText = { Text("${address.length}/160") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("account_address_input")
+                )
+
+                OutlinedTextField(
+                    value = ownerName,
+                    onValueChange = { if (it.length <= 60) ownerName = it },
+                    label = { Text("Atas Nama (Pemilik)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("account_owner_input")
+                )
+
+                if (!isEdit) {
+                    OutlinedTextField(
+                        value = initialBalanceStr,
+                        onValueChange = { initialBalanceStr = it.filter(Char::isDigit).take(10) },
+                        label = { Text("Saldo Awal (Rp, opsional)") },
+                        placeholder = { Text("0") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("account_initial_balance_input")
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Warna Kartu Rekening",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CooperativeThemeColor.entries.forEach { colorOption ->
+                            val swatch = cooperativeAccentColor(colorOption, dark = true)
+                            val isSelected = selectedColor == colorOption
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(cooperativeCardGradient(colorOption))
+                                        .border(
+                                            width = if (isSelected) 2.5.dp else 1.dp,
+                                            color = if (isSelected) swatch else MaterialTheme.colorScheme.outlineVariant,
+                                            shape = CircleShape
+                                        )
+                                        .clickable { selectedColor = colorOption }
+                                        .testTag("color_swatch_${colorOption.name.lowercase()}")
+                                ) {
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = "Dipilih: ${colorOption.label}",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = colorOption.label.substringBefore(" "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
 
-                if (existing == null) {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                if (validationError != null) {
                     Text(
-                        text = "Saldo Awal (Opsional, dalam Rupiah)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        text = validationError!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
                     )
-                    OutlinedTextField(
-                        value = pokokStr,
-                        onValueChange = { pokokStr = it.filter(Char::isDigit) },
-                        label = { Text("Simpanan Pokok (Rp)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
+                }
+
+                if (isEdit && onDeleteRequest != null) {
+                    HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                    OutlinedButton(
+                        onClick = onDeleteRequest,
+                        enabled = !isSaving,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("delete_account_in_form_button")
+                    ) {
+                        Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Hapus Rekening Ini")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isSaving,
+                onClick = {
+                    val cleanName = name.trim()
+                    val cleanNumber = accountNumber.trim()
+                    if (cleanName.isBlank()) {
+                        validationError = "Nama bank / koperasi wajib diisi."
+                        return@Button
+                    }
+                    if (cleanNumber.isBlank()) {
+                        validationError = "Nomor rekening wajib diisi."
+                        return@Button
+                    }
+                    validationError = null
+                    val initialBal = initialBalanceStr.toLongOrNull() ?: 0L
+                    onConfirm(
+                        cleanName,
+                        cleanNumber,
+                        ownerName.trim().ifBlank { defaultOwnerName.ifBlank { "Pemilik Rekening" } },
+                        address.trim(),
+                        selectedColor,
+                        initialBal
+                    )
+                },
+                modifier = Modifier.testTag("save_account_button")
+            ) {
+                Text(if (isSaving) "Menyimpan..." else if (isEdit) "Simpan" else "Tambah")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSaving) {
+                Text("Batal")
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TransactionFormDialog(
+    account: CooperativeAccount,
+    initial: SavingsTransaction? = null,
+    isSaving: Boolean = false,
+    onDismiss: () -> Unit,
+    onConfirm: (
+        dateEpochMs: Long,
+        direction: TransactionDirection,
+        amount: Long,
+        description: String,
+        sandiCode: String
+    ) -> Unit
+) {
+    val isEdit = initial != null
+    val isDark = isSystemInDarkTheme()
+    val kreditColor = if (isDark) KreditEmeraldDark else KreditEmerald
+    val debetColor = if (isDark) DebetTerracottaDark else DebetTerracotta
+
+    var selectedDateMs by remember(initial) {
+        mutableLongStateOf(initial?.transactionDateEpochMs ?: System.currentTimeMillis())
+    }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var direction by remember(initial) {
+        mutableStateOf(initial?.directionEnum ?: TransactionDirection.KREDIT)
+    }
+    var amountStr by remember(initial) {
+        mutableStateOf(initial?.amount?.toString() ?: "")
+    }
+    var description by remember(initial) {
+        mutableStateOf(initial?.description ?: "")
+    }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDateMs)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { selectedDateMs = it }
+                        showDatePicker = false
+                    }
+                ) { Text("Pilih") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Batal") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column {
+                Text(
+                    text = if (isEdit) "Edit Transaksi" else "Catat Transaksi",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${account.name} • ${account.memberNumber}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val isKredit = direction == TransactionDirection.KREDIT
+                    FilterChip(
+                        selected = isKredit,
+                        onClick = { direction = TransactionDirection.KREDIT },
+                        label = {
+                            Text(
+                                text = "Nabung (Kredit)",
+                                fontWeight = if (isKredit) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = kreditColor.copy(alpha = 0.18f),
+                            selectedLabelColor = kreditColor
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("dialog_dir_kredit")
+                    )
+                    FilterChip(
+                        selected = !isKredit,
+                        onClick = { direction = TransactionDirection.DEBET },
+                        label = {
+                            Text(
+                                text = "Tarik (Debet)",
+                                fontWeight = if (!isKredit) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = debetColor.copy(alpha = 0.18f),
+                            selectedLabelColor = debetColor
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("dialog_dir_debet")
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { showDatePicker = true },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("dialog_date_picker_button")
+                ) {
+                    Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Tanggal: ${formatFullDate(selectedDateMs)}",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                OutlinedTextField(
+                    value = amountStr,
+                    onValueChange = { amountStr = it.filter(Char::isDigit).take(10) },
+                    label = { Text("Nominal (Rp) *") },
+                    placeholder = { Text("Cth: 250000") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_amount_input")
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    quickAmountPresets.forEach { (value, label) ->
+                        AssistChip(
+                            onClick = { amountStr = value.toString() },
+                            label = {
+                                Text(
+                                    text = label,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { if (it.length <= 160) description = it },
+                    label = { Text("Keterangan / Catatan") },
+                    placeholder = {
+                        Text(
+                            if (direction == TransactionDirection.KREDIT) {
+                                "Cth: Nabung rutin gajian"
+                            } else {
+                                "Cth: Tarik tunai keperluan harian"
+                            }
+                        )
+                    },
+                    maxLines = 2,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_description_input")
+                )
+
+                val previewNominal = amountStr.toLongOrNull() ?: 0L
+                if (previewNominal > 0L) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = wajibStr,
-                        onValueChange = { wajibStr = it.filter(Char::isDigit) },
-                        label = { Text("Simpanan Wajib (Rp)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = sukarelaStr,
-                        onValueChange = { sukarelaStr = it.filter(Char::isDigit) },
-                        label = { Text("Tabungan Sukarela (Rp)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (direction == TransactionDirection.KREDIT) "Masuk" else "Keluar",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = (if (direction == TransactionDirection.KREDIT) "+ " else "- ") +
+                                    formatRupiah(previewNominal),
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = if (direction == TransactionDirection.KREDIT) kreditColor else debetColor
+                            )
+                        }
+                    }
                 }
 
                 if (validationError != null) {
@@ -226,32 +572,32 @@ fun CooperativeFormDialog(
             Button(
                 enabled = !isSaving,
                 onClick = {
-                    if (name.isBlank() || memberNumber.isBlank() || memberName.isBlank()) {
-                        validationError = "Nama koperasi, nomor anggota, dan nama anggota wajib diisi."
+                    val nominal = amountStr.toLongOrNull() ?: 0L
+                    if (nominal <= 0L) {
+                        validationError = "Masukkan nominal lebih dari Rp 0."
                         return@Button
                     }
-                    if (existing == null) {
-                        onSaveNew(
-                            name,
-                            memberNumber,
-                            memberName,
-                            branch,
-                            selectedColor,
-                            pokokStr.toLongOrNull() ?: 0L,
-                            wajibStr.toLongOrNull() ?: 0L,
-                            sukarelaStr.toLongOrNull() ?: 0L
-                        )
+                    validationError = null
+                    val defaultDesc = if (direction == TransactionDirection.KREDIT) {
+                        "Setor Tabungan"
                     } else {
-                        onUpdateExisting(existing.id, name, memberNumber, memberName, branch, selectedColor)
+                        "Tarik Tabungan"
                     }
+                    onConfirm(
+                        selectedDateMs,
+                        direction,
+                        nominal,
+                        description.trim().ifBlank { defaultDesc },
+                        direction.defaultSandi
+                    )
                 },
-                modifier = Modifier.testTag("save_coop_button")
+                modifier = Modifier.testTag("dialog_save_tx_button")
             ) {
                 Text(if (isSaving) "Menyimpan..." else "Simpan")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !isSaving) {
                 Text("Batal")
             }
         }
@@ -261,39 +607,67 @@ fun CooperativeFormDialog(
 @Composable
 fun TransactionDetailDialog(
     transaction: SavingsTransaction,
-    cooperative: CooperativeAccount?,
+    computedRunningBalance: Long? = null,
     onDismiss: () -> Unit,
-    onToggleVerified: (SavingsTransaction) -> Unit,
-    onOpenPassbook: (String) -> Unit,
-    onDelete: ((CooperativeAccount, SavingsTransaction) -> Unit)? = null
+    onEdit: () -> Unit,
+    onToggleVerified: () -> Unit,
+    onDelete: () -> Unit
 ) {
+    val isDark = isSystemInDarkTheme()
     val isKredit = transaction.directionEnum == TransactionDirection.KREDIT
-    val amountColor = if (isKredit) KreditEmerald else DebetTerracotta
+    val amountColor = if (isKredit) {
+        if (isDark) KreditEmeraldDark else KreditEmerald
+    } else {
+        if (isDark) DebetTerracottaDark else DebetTerracotta
+    }
+    var askDeleteConfirm by remember { mutableStateOf(false) }
+
+    if (askDeleteConfirm) {
+        ConfirmDeleteDialog(
+            title = "Hapus Transaksi?",
+            message = "Mutasi \"${transaction.description}\" sebesar ${formatRupiah(transaction.amount)} akan dihapus dan saldo rekening otomatis dihitung ulang.",
+            confirmLabel = "Hapus",
+            onDismiss = { askDeleteConfirm = false },
+            onConfirm = {
+                askDeleteConfirm = false
+                onDelete()
+            }
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Surface(
-                    color = amountColor.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = transaction.sandiCode,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        color = amountColor,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        text = "Detail Mutasi",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = transaction.cooperativeName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(
-                    text = transaction.directionEnum.displayName,
-                    style = MaterialTheme.typography.titleMedium
-                )
+                Surface(
+                    color = amountColor.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        text = transaction.directionEnum.shortLabel.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = amountColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
         },
         text = {
@@ -303,138 +677,190 @@ fun TransactionDetailDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = (if (isKredit) "+" else "-") + formatRupiah(transaction.amount),
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = amountColor
-                )
-
-                DetailLine("Koperasi", transaction.cooperativeName)
-                DetailLine("Tanggal", formatFullDate(transaction.transactionDateEpochMs))
-                DetailLine("Jenis Tabungan", transaction.savingsTypeEnum.displayName)
-                DetailLine("Saldo Berjalan", formatRupiah(transaction.runningBalance))
-                DetailLine("Sumber Catatan", transaction.sourceEnum.label)
-                DetailLine("Keterangan", transaction.description)
-
-                if (!transaction.ocrSummary.isNullOrBlank()) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Text(
-                                text = "Catatan Scan Struk AI",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                            Text(
-                                text = transaction.ocrSummary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                        }
+                        Text(
+                            text = (if (isKredit) "+ " else "- ") + formatRupiah(transaction.amount),
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = amountColor
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Saldo setelah mutasi: ${formatRupiah(computedRunningBalance ?: transaction.runningBalance)}",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 
+                DetailRow(label = "Tanggal", value = formatFullDate(transaction.transactionDateEpochMs))
+                DetailRow(label = "Keterangan", value = transaction.description.ifBlank { "-" })
+                DetailRow(label = "Sumber", value = transaction.sourceEnum.label)
+                DetailRow(
+                    label = "Status Buku Fisik",
+                    value = if (transaction.verified) "Cocok (✓)" else "Belum dicek"
+                )
+
+                if (!transaction.ocrSummary.isNullOrBlank()) {
+                    DetailRow(label = "Catatan AI", value = transaction.ocrSummary)
+                }
+
                 if (!transaction.receiptImageLocalUri.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Lampiran Bukti Struk",
+                        text = "Foto Struk",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     AsyncImage(
-                        model = Uri.parse(transaction.receiptImageLocalUri),
+                        model = transaction.receiptImageLocalUri,
                         contentDescription = "Foto struk transaksi",
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(170.dp)
                             .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
                     )
                 }
 
-                Surface(
-                    color = if (transaction.verified) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                    shape = RoundedCornerShape(12.dp),
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                OutlinedButton(
+                    onClick = onToggleVerified,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onToggleVerified(transaction) }
+                        .height(48.dp)
+                        .testTag("tx_detail_toggle_verify")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (transaction.verified) Icons.Filled.Verified else Icons.Filled.RadioButtonUnchecked,
-                                contentDescription = null,
-                                tint = if (transaction.verified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (transaction.verified) "Sudah Diparaf / Terverifikasi" else "Belum Diparaf (Ketuk untuk Paraf)",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = if (transaction.verified) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (transaction.verified) "Batalkan Centang Cocok" else "Tandai Cocok Buku Fisik")
                 }
 
-                if (cooperative != null && onDelete != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedButton(
-                        onClick = { onDelete(cooperative, transaction) },
+                        onClick = onEdit,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("tx_detail_edit_button")
+                    ) {
+                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Edit")
+                    }
+                    OutlinedButton(
+                        onClick = { askDeleteConfirm = true },
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.error
                         ),
-                        modifier = Modifier.fillMaxWidth()
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("tx_detail_delete_button")
                     ) {
-                        Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Hapus Mutasi & Sesuaikan Saldo")
+                        Text("Hapus")
                     }
                 }
             }
         },
         confirmButton = {
-            Button(onClick = { onOpenPassbook(transaction.cooperativeId) }) {
-                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Buku Tabungan")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Tutup")
-            }
+            TextButton(onClick = onDismiss) { Text("Tutup") }
         }
     )
 }
 
 @Composable
-private fun DetailLine(label: String, value: String) {
+private fun DetailRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(0.38f)
+            modifier = Modifier.padding(end = 12.dp)
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(0.62f)
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
+}
+
+@Composable
+fun ConfirmDeleteDialog(
+    title: String,
+    message: String,
+    confirmLabel: String = "Hapus",
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(22.dp),
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.WarningAmber,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error
+            )
+        },
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
+                modifier = Modifier.testTag("confirm_delete_button")
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal")
+            }
+        }
+    )
 }

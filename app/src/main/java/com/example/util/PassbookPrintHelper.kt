@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.graphics.pdf.PdfDocument
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
@@ -15,9 +14,11 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.print.pdf.PrintedPdfDocument
+import com.example.data.ComputedPassbookRow
 import com.example.data.CooperativeAccount
 import com.example.data.SavingsTransaction
 import com.example.data.TransactionDirection
+import com.example.data.computeChronologicalPassbook
 import java.io.FileOutputStream
 
 fun printPassbookPdf(
@@ -26,10 +27,12 @@ fun printPassbookPdf(
     transactions: List<SavingsTransaction>
 ) {
     val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
-    val jobName = "Buku_Tabungan_${cooperative.memberNumber}"
+    val rows = computeChronologicalPassbook(transactions)
+    val safeName = cooperative.memberNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
+    val jobName = "Buku_Tabungan_$safeName"
     printManager.print(
         jobName,
-        PassbookPrintAdapter(context, cooperative, transactions),
+        PassbookPrintAdapter(context, cooperative, rows),
         PrintAttributes.Builder()
             .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
             .build()
@@ -38,12 +41,12 @@ fun printPassbookPdf(
 
 private class PassbookPrintAdapter(
     private val context: Context,
-    private val cooperative: CooperativeAccount,
-    private val transactions: List<SavingsTransaction>
+    private val account: CooperativeAccount,
+    private val rows: List<ComputedPassbookRow>
 ) : PrintDocumentAdapter() {
 
     private var pdfDocument: PrintedPdfDocument? = null
-    private val rowsPerPage = 24
+    private val rowsPerPage = 26
 
     override fun onLayout(
         oldAttributes: PrintAttributes?,
@@ -57,8 +60,9 @@ private class PassbookPrintAdapter(
             callback.onLayoutCancelled()
             return
         }
-        val pageCount = ((transactions.size.coerceAtLeast(1) - 1) / rowsPerPage) + 1
-        val info = PrintDocumentInfo.Builder("Buku_Tabungan_${cooperative.memberNumber}.pdf")
+        val pageCount = ((rows.size.coerceAtLeast(1) - 1) / rowsPerPage) + 1
+        val safeName = account.memberNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val info = PrintDocumentInfo.Builder("Buku_Tabungan_$safeName.pdf")
             .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
             .setPageCount(pageCount)
             .build()
@@ -72,7 +76,7 @@ private class PassbookPrintAdapter(
         callback: WriteResultCallback
     ) {
         val doc = pdfDocument ?: return
-        val totalPages = ((transactions.size.coerceAtLeast(1) - 1) / rowsPerPage) + 1
+        val totalPages = ((rows.size.coerceAtLeast(1) - 1) / rowsPerPage) + 1
 
         try {
             for (pageIdx in 0 until totalPages) {
@@ -102,52 +106,57 @@ private class PassbookPrintAdapter(
         val contentWidth = pageWidth - margin * 2
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(36, 82, 43)
-            textSize = 16f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            color = Color.rgb(4, 120, 87)
+            textSize = 15.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(107, 66, 38)
+            color = Color.rgb(15, 23, 42)
             textSize = 10.5f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(35, 34, 30)
-            textSize = 9.5f
+            color = Color.rgb(51, 65, 85)
+            textSize = 9.2f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         val monoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(35, 34, 30)
-            textSize = 8.5f
+            color = Color.rgb(15, 23, 42)
+            textSize = 8.4f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
         }
         val linePaint = Paint().apply {
-            color = Color.rgb(190, 180, 160)
+            color = Color.rgb(203, 213, 225)
             strokeWidth = 0.8f
         }
         val headerBgPaint = Paint().apply {
-            color = Color.rgb(241, 236, 225)
+            color = Color.rgb(226, 238, 244)
         }
 
-        var y = 44f
-        canvas.drawText("BUKU TABUNGAN ANGGOTA", margin, y, titlePaint)
+        val totalKredit = rows.filter { it.transaction.directionEnum == TransactionDirection.KREDIT }
+            .sumOf { it.transaction.amount }
+        val totalDebet = rows.filter { it.transaction.directionEnum == TransactionDirection.DEBET }
+            .sumOf { it.transaction.amount }
+        val finalSaldo = rows.lastOrNull()?.computedRunningBalance ?: account.totalBalance
+
+        var y = 42f
+        canvas.drawText("REKAP BUKU TABUNGAN PRIBADI", margin, y, titlePaint)
         y += 16f
+        canvas.drawText(account.name, margin, y, subtitlePaint)
+        y += 14f
         canvas.drawText(
-            "${cooperative.name} • ${cooperative.branchOrLocation.ifBlank { "Unit Pusat" }}",
-            margin,
-            y,
-            subtitlePaint
-        )
-        y += 16f
-        canvas.drawText(
-            "Anggota: ${cooperative.memberName}   |   No. Rek: ${cooperative.memberNumber}",
+            "No. Rekening: ${account.memberNumber}   |   Atas Nama: ${account.memberName}",
             margin,
             y,
             bodyPaint
         )
+        if (account.branchOrLocation.isNotBlank()) {
+            y += 13f
+            canvas.drawText("Alamat: ${account.branchOrLocation.take(90)}", margin, y, bodyPaint)
+        }
         y += 14f
         canvas.drawText(
-            "Total Saldo: ${formatRupiah(cooperative.totalBalance)}  (Pokok: ${formatRupiah(cooperative.simpananPokok)} • Wajib: ${formatRupiah(cooperative.simpananWajib)} • Sukarela: ${formatRupiah(cooperative.tabunganSukarela)})",
+            "Saldo Akhir: ${formatRupiah(finalSaldo)}   •   Total Setor: ${formatRupiah(totalKredit)}   •   Total Tarik: ${formatRupiah(totalDebet)}",
             margin,
             y,
             bodyPaint
@@ -156,34 +165,34 @@ private class PassbookPrintAdapter(
         canvas.drawLine(margin, y, margin + contentWidth, y, linePaint)
         y += 8f
 
-        // Table Header
         canvas.drawRect(margin, y, margin + contentWidth, y + 20f, headerBgPaint)
         val colTgl = margin + 4f
-        val colSandi = margin + 58f
-        val colDesc = margin + 96f
-        val colDebet = margin + 275f
-        val colKredit = margin + 355f
-        val colSaldo = margin + 440f
-        val colParaf = margin + contentWidth - 26f
+        val colDesc = margin + 62f
+        val colDebet = margin + 270f
+        val colKredit = margin + 352f
+        val colSaldo = margin + 434f
+        val colCek = margin + contentWidth - 22f
 
-        val thPaint = Paint(bodyPaint).apply { typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
+        val thPaint = Paint(bodyPaint).apply {
+            color = Color.rgb(15, 23, 42)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
         canvas.drawText("Tgl", colTgl, y + 14f, thPaint)
-        canvas.drawText("Sandi", colSandi, y + 14f, thPaint)
         canvas.drawText("Keterangan", colDesc, y + 14f, thPaint)
         canvas.drawText("Debet", colDebet, y + 14f, thPaint)
         canvas.drawText("Kredit", colKredit, y + 14f, thPaint)
         canvas.drawText("Saldo", colSaldo, y + 14f, thPaint)
-        canvas.drawText("Prf", colParaf, y + 14f, thPaint)
+        canvas.drawText("Cek", colCek, y + 14f, thPaint)
         y += 22f
 
         val start = pageIndex * rowsPerPage
-        val end = (start + rowsPerPage).coerceAtMost(transactions.size)
+        val end = (start + rowsPerPage).coerceAtMost(rows.size)
         for (i in start until end) {
-            val tx = transactions[i]
+            val row = rows[i]
+            val tx = row.transaction
             val rowY = y + 13f
-            canvas.drawText(tx.dateLabel, colTgl, rowY, monoPaint)
-            canvas.drawText(tx.sandiCode.take(5), colSandi, rowY, monoPaint)
-            canvas.drawText(tx.description.take(28), colDesc, rowY, bodyPaint)
+            canvas.drawText(formatPassbookDate(tx.transactionDateEpochMs), colTgl, rowY, monoPaint)
+            canvas.drawText(tx.description.take(36), colDesc, rowY, bodyPaint)
 
             if (tx.directionEnum == TransactionDirection.DEBET) {
                 canvas.drawText(formatRupiah(tx.amount, false), colDebet, rowY, monoPaint)
@@ -192,8 +201,8 @@ private class PassbookPrintAdapter(
                 canvas.drawText("-", colDebet, rowY, monoPaint)
                 canvas.drawText(formatRupiah(tx.amount, false), colKredit, rowY, monoPaint)
             }
-            canvas.drawText(formatRupiah(tx.runningBalance, false), colSaldo, rowY, monoPaint)
-            canvas.drawText(if (tx.verified) "OK" else "..", colParaf, rowY, monoPaint)
+            canvas.drawText(formatRupiah(row.computedRunningBalance, false), colSaldo, rowY, monoPaint)
+            canvas.drawText(if (tx.verified) "OK" else "..", colCek, rowY, monoPaint)
 
             y += 20f
             canvas.drawLine(margin, y, margin + contentWidth, y, linePaint)

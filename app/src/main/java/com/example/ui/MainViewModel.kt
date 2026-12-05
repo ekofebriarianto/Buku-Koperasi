@@ -1,9 +1,11 @@
 package com.example.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.CooperativeAccount
 import com.example.data.CooperativeThemeColor
 import com.example.data.ExtractedReceiptData
@@ -12,9 +14,7 @@ import com.example.data.ReceiptOcrRepository
 import com.example.data.SavingsTransaction
 import com.example.data.SavingsType
 import com.example.data.TransactionDirection
-import com.example.BuildConfig
 import com.example.data.TransactionSource
-import com.example.update.AppReleaseInfo
 import com.example.update.GitHubUpdateRepository
 import com.example.update.UpdateCheckResult
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -42,12 +42,18 @@ sealed interface OcrUiState {
 }
 
 class MainViewModel(
+    appContext: Context,
     private val repository: KoperasiRepository,
     private val ocrRepository: ReceiptOcrRepository,
     private val updateRepository: GitHubUpdateRepository,
     private val currentUserId: String,
     private val memberDisplayName: String
 ) : ViewModel() {
+
+    private val appPrefs = appContext.applicationContext.getSharedPreferences(
+        PREFS_NAME,
+        Context.MODE_PRIVATE
+    )
 
     val cooperativesState: StateFlow<UiState<List<CooperativeAccount>>> =
         repository.observeCooperatives(currentUserId)
@@ -58,8 +64,8 @@ class MainViewModel(
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
                 val rootError = firestoreError ?: error
-                Log.w(TAG, "Error observing cooperatives", rootError)
-                emit(UiState.Error(rootError.localizedMessage ?: "Gagal memuat daftar koperasi."))
+                Log.w(TAG, "Error observing accounts", rootError)
+                emit(UiState.Error(rootError.localizedMessage ?: "Gagal memuat daftar rekening."))
             }
             .stateIn(
                 scope = viewModelScope,
@@ -77,7 +83,7 @@ class MainViewModel(
                 if (firestoreError == null && error is CancellationException) throw error
                 val rootError = firestoreError ?: error
                 Log.w(TAG, "Error observing transactions", rootError)
-                emit(UiState.Error(rootError.localizedMessage ?: "Gagal memuat riwayat mutasi."))
+                emit(UiState.Error(rootError.localizedMessage ?: "Gagal memuat riwayat tabungan."))
             }
             .stateIn(
                 scope = viewModelScope,
@@ -93,6 +99,9 @@ class MainViewModel(
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    private val _hideBalances = MutableStateFlow(appPrefs.getBoolean(KEY_HIDE_BALANCES, false))
+    val hideBalances: StateFlow<Boolean> = _hideBalances.asStateFlow()
 
     private val _configuredRepo = MutableStateFlow(updateRepository.getConfiguredRepo())
     val configuredRepo: StateFlow<String> = _configuredRepo.asStateFlow()
@@ -111,7 +120,7 @@ class MainViewModel(
     private val _skippedVersion = MutableStateFlow(updateRepository.getSkippedVersion())
     val skippedVersion: StateFlow<String> = _skippedVersion.asStateFlow()
 
-    private var hasAttemptedSeed = false
+    private val seedKey: String get() = "seed_handled_$currentUserId"
 
     init {
         seedInitialDataOnce()
@@ -121,13 +130,60 @@ class MainViewModel(
     }
 
     private fun seedInitialDataOnce() {
-        if (hasAttemptedSeed) return
-        hasAttemptedSeed = true
+        if (appPrefs.getBoolean(seedKey, false)) return
         viewModelScope.launch {
-            repository.seedInitialDataIfEmpty(currentUserId, memberDisplayName)
-                .onFailure { error ->
-                    Log.w(TAG, "Initial seed skipped or failed: ${error.message}")
+            repository.seedSampleData(
+                userId = currentUserId,
+                ownerDisplayName = memberDisplayName,
+                onlyIfEmpty = true
+            ).onSuccess {
+                appPrefs.edit().putBoolean(seedKey, true).apply()
+            }.onFailure { error ->
+                Log.w(TAG, "Initial seed skipped or failed: ${error.message}")
+            }
+        }
+    }
+
+    fun toggleHideBalances() {
+        val next = !_hideBalances.value
+        _hideBalances.value = next
+        appPrefs.edit().putBoolean(KEY_HIDE_BALANCES, next).apply()
+    }
+
+    fun loadSampleDataManually() {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val res = repository.seedSampleData(
+                userId = currentUserId,
+                ownerDisplayName = memberDisplayName,
+                onlyIfEmpty = false
+            )
+            _isSaving.value = false
+            res.onSuccess {
+                appPrefs.edit().putBoolean(seedKey, true).apply()
+                _statusBanner.value = "Data contoh berhasil dimuat. Anda bisa edit atau hapus kapan saja."
+            }.onFailure { err ->
+                _statusBanner.value = err.localizedMessage ?: "Gagal memuat data contoh."
+            }
+        }
+    }
+
+    fun deleteAllSampleData(onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val res = repository.deleteAllSampleData(currentUserId)
+            _isSaving.value = false
+            res.onSuccess { count ->
+                appPrefs.edit().putBoolean(seedKey, true).apply()
+                _statusBanner.value = if (count > 0) {
+                    "$count rekening contoh & riwayatnya berhasil dihapus."
+                } else {
+                    "Tidak ada data contoh tersisa."
                 }
+                onSuccess()
+            }.onFailure { err ->
+                _statusBanner.value = err.localizedMessage ?: "Gagal menghapus data contoh."
+            }
         }
     }
 
@@ -173,78 +229,98 @@ class MainViewModel(
                 _ocrState.value = OcrUiState.Success(extracted)
             }.onFailure { err ->
                 _ocrState.value = OcrUiState.Error(
-                    err.localizedMessage ?: "Gagal membaca struk. Anda tetap dapat mengisi form secara manual."
+                    err.localizedMessage ?: "Gagal membaca struk. Anda tetap bisa mengisi form secara manual."
                 )
             }
         }
     }
 
-    fun addCooperative(
+    fun addAccount(
         name: String,
-        memberNumber: String,
-        memberName: String,
-        branchOrLocation: String,
+        accountNumber: String,
+        ownerName: String,
+        address: String,
         themeColor: CooperativeThemeColor,
-        initialPokok: Long,
-        initialWajib: Long,
-        initialSukarela: Long,
+        initialBalance: Long,
         onSuccess: (String) -> Unit = {}
     ) {
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.addCooperative(
+            val res = repository.addAccount(
                 userId = currentUserId,
                 name = name,
-                memberNumber = memberNumber,
-                memberName = memberName,
-                branchOrLocation = branchOrLocation,
+                accountNumber = accountNumber,
+                ownerName = ownerName,
+                address = address,
                 themeColor = themeColor,
-                initialPokok = initialPokok,
-                initialWajib = initialWajib,
-                initialSukarela = initialSukarela
+                initialBalance = initialBalance
             )
             _isSaving.value = false
             res.onSuccess { newId ->
-                _statusBanner.value = "Koperasi \"$name\" berhasil ditambahkan."
+                appPrefs.edit().putBoolean(seedKey, true).apply()
+                _statusBanner.value = "Rekening \"$name\" berhasil ditambahkan."
                 onSuccess(newId)
             }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "Gagal menyimpan koperasi."
+                _statusBanner.value = err.localizedMessage ?: "Gagal menambah rekening."
             }
         }
     }
 
-    fun updateCooperativeMetadata(
-        coopId: String,
+    fun updateAccount(
+        accountId: String,
         name: String,
-        memberNumber: String,
-        memberName: String,
-        branchOrLocation: String,
+        accountNumber: String,
+        ownerName: String,
+        address: String,
         themeColor: CooperativeThemeColor,
+        onSuccess: () -> Unit = {}
+    ) {
+        val currentTxs = (transactionsState.value as? UiState.Success)?.data.orEmpty()
+        viewModelScope.launch {
+            _isSaving.value = true
+            val res = repository.updateAccount(
+                userId = currentUserId,
+                accountId = accountId,
+                name = name,
+                accountNumber = accountNumber,
+                ownerName = ownerName,
+                address = address,
+                themeColor = themeColor,
+                existingTransactions = currentTxs
+            )
+            _isSaving.value = false
+            res.onSuccess {
+                _statusBanner.value = "Data rekening berhasil diperbarui."
+                onSuccess()
+            }.onFailure { err ->
+                _statusBanner.value = err.localizedMessage ?: "Gagal memperbarui rekening."
+            }
+        }
+    }
+
+    fun deleteAccount(
+        account: CooperativeAccount,
         onSuccess: () -> Unit = {}
     ) {
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.updateCooperativeMetadata(
+            val res = repository.deleteAccountAndTransactions(
                 userId = currentUserId,
-                coopId = coopId,
-                name = name,
-                memberNumber = memberNumber,
-                memberName = memberName,
-                branchOrLocation = branchOrLocation,
-                themeColor = themeColor
+                accountId = account.id
             )
             _isSaving.value = false
             res.onSuccess {
-                _statusBanner.value = "Data koperasi berhasil diperbarui."
+                appPrefs.edit().putBoolean(seedKey, true).apply()
+                _statusBanner.value = "Rekening \"${account.name}\" berhasil dihapus."
                 onSuccess()
             }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "Gagal memperbarui koperasi."
+                _statusBanner.value = err.localizedMessage ?: "Gagal menghapus rekening."
             }
         }
     }
 
     fun recordTransaction(
-        cooperative: CooperativeAccount,
+        account: CooperativeAccount,
         transactionDateEpochMs: Long,
         sandiCode: String,
         description: String,
@@ -256,11 +332,15 @@ class MainViewModel(
         ocrSummary: String? = null,
         onSuccess: () -> Unit = {}
     ) {
+        val accountTxs = (transactionsState.value as? UiState.Success)?.data
+            .orEmpty()
+            .filter { it.cooperativeId == account.id }
         viewModelScope.launch {
             _isSaving.value = true
             val res = repository.recordTransaction(
                 userId = currentUserId,
-                cooperative = cooperative,
+                account = account,
+                existingAccountTransactions = accountTxs,
                 transactionDateEpochMs = transactionDateEpochMs,
                 sandiCode = sandiCode,
                 description = description,
@@ -273,10 +353,46 @@ class MainViewModel(
             )
             _isSaving.value = false
             res.onSuccess {
-                _statusBanner.value = "Transaksi berhasil dicatat ke buku ${cooperative.name}."
+                _statusBanner.value = "Catatan berhasil disimpan ke ${account.name}."
                 onSuccess()
             }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "Gagal mencatat transaksi."
+                _statusBanner.value = err.localizedMessage ?: "Gagal menyimpan catatan."
+            }
+        }
+    }
+
+    fun updateTransaction(
+        account: CooperativeAccount,
+        originalTransaction: SavingsTransaction,
+        newDateEpochMs: Long,
+        newDirection: TransactionDirection,
+        newAmount: Long,
+        newDescription: String,
+        newSandiCode: String = newDirection.defaultSandi,
+        onSuccess: () -> Unit = {}
+    ) {
+        val accountTxs = (transactionsState.value as? UiState.Success)?.data
+            .orEmpty()
+            .filter { it.cooperativeId == account.id }
+        viewModelScope.launch {
+            _isSaving.value = true
+            val res = repository.updateTransaction(
+                userId = currentUserId,
+                account = account,
+                existingAccountTransactions = accountTxs,
+                originalTransaction = originalTransaction,
+                newDateEpochMs = newDateEpochMs,
+                newDirection = newDirection,
+                newAmount = newAmount,
+                newDescription = newDescription,
+                newSandiCode = newSandiCode
+            )
+            _isSaving.value = false
+            res.onSuccess {
+                _statusBanner.value = "Transaksi berhasil diperbarui & saldo dihitung ulang."
+                onSuccess()
+            }.onFailure { err ->
+                _statusBanner.value = err.localizedMessage ?: "Gagal memperbarui transaksi."
             }
         }
     }
@@ -287,33 +403,47 @@ class MainViewModel(
             repository.toggleTransactionVerified(currentUserId, transaction.id, nextVerified)
                 .onSuccess {
                     _statusBanner.value = if (nextVerified) {
-                        "Mutasi ${transaction.sandiCode} telah diparaf / diverifikasi."
+                        "Mutasi ditandai sudah cocok dengan buku fisik."
                     } else {
-                        "Status paraf mutasi ${transaction.sandiCode} dibatalkan."
+                        "Tanda cocok mutasi dibatalkan."
                     }
                 }
                 .onFailure { err ->
-                    _statusBanner.value = err.localizedMessage ?: "Gagal mengubah status paraf."
+                    _statusBanner.value = err.localizedMessage ?: "Gagal mengubah status centang."
                 }
         }
     }
 
-    fun deleteTransaction(cooperative: CooperativeAccount, transaction: SavingsTransaction, onSuccess: () -> Unit = {}) {
+    fun deleteTransaction(
+        account: CooperativeAccount,
+        transaction: SavingsTransaction,
+        onSuccess: () -> Unit = {}
+    ) {
+        val accountTxs = (transactionsState.value as? UiState.Success)?.data
+            .orEmpty()
+            .filter { it.cooperativeId == account.id }
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.deleteTransactionAndAdjustBalance(currentUserId, cooperative, transaction)
+            val res = repository.deleteTransactionAndAdjustBalance(
+                userId = currentUserId,
+                account = account,
+                existingAccountTransactions = accountTxs,
+                transaction = transaction
+            )
             _isSaving.value = false
             res.onSuccess {
-                _statusBanner.value = "Mutasi dihapus dan saldo koperasi disesuaikan."
+                _statusBanner.value = "Transaksi dihapus & saldo disesuaikan."
                 onSuccess()
             }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "Gagal menghapus mutasi."
+                _statusBanner.value = err.localizedMessage ?: "Gagal menghapus transaksi."
             }
         }
     }
 
     private companion object {
         const val TAG = "MainViewModel"
+        const val PREFS_NAME = "buku_koperasi_user_prefs"
+        const val KEY_HIDE_BALANCES = "hide_balances"
         const val STOP_TIMEOUT_MILLIS = 5000L
     }
 }

@@ -1,10 +1,15 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,31 +23,40 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddCard
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,7 +71,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,15 +85,28 @@ import com.example.data.CooperativeAccount
 import com.example.data.CooperativeThemeColor
 import com.example.data.SavingsTransaction
 import com.example.data.TransactionDirection
+import com.example.data.computeChronologicalPassbook
 import com.example.ui.UiState
+import com.example.ui.components.AccountFormDialog
 import com.example.ui.components.BalanceMovementChart
-import com.example.ui.components.CooperativeFormDialog
+import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.TransactionDetailDialog
+import com.example.ui.components.TransactionFormDialog
 import com.example.ui.components.cooperativeAccentColor
+import com.example.ui.components.cooperativeCardGradient
+import com.example.ui.theme.AccentCyanGlow
+import com.example.ui.theme.AccentEmeraldGlow
 import com.example.ui.theme.DebetTerracotta
+import com.example.ui.theme.DebetTerracottaDark
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.KreditEmerald
+import com.example.ui.theme.KreditEmeraldDark
+import com.example.ui.theme.VaultMidnightEnd
+import com.example.ui.theme.VaultMidnightMid
+import com.example.ui.theme.VaultMidnightStart
 import com.example.update.AppReleaseInfo
+import com.example.util.formatFullDate
+import com.example.util.formatPassbookDate
 import com.example.util.formatRupiah
 
 @Composable
@@ -85,447 +114,730 @@ fun DashboardScreen(
     cooperativesState: UiState<List<CooperativeAccount>>,
     transactionsState: UiState<List<SavingsTransaction>>,
     memberDisplayName: String,
+    hideBalances: Boolean,
     isSaving: Boolean,
-    onOpenPassbook: (String) -> Unit,
+    onToggleHideBalances: () -> Unit,
+    onOpenPassbook: (accountId: String) -> Unit,
     onNavigateToScan: (manualMode: Boolean) -> Unit,
-    onAddCooperative: (
+    onAddAccount: (
         name: String,
-        memberNumber: String,
-        memberName: String,
-        branch: String,
+        accountNumber: String,
+        ownerName: String,
+        address: String,
         themeColor: CooperativeThemeColor,
-        pokok: Long,
-        wajib: Long,
-        sukarela: Long
+        initialBalance: Long
     ) -> Unit,
-    onUpdateCooperative: (
-        coopId: String,
+    onUpdateAccount: (
+        accountId: String,
         name: String,
-        memberNumber: String,
-        memberName: String,
-        branch: String,
+        accountNumber: String,
+        ownerName: String,
+        address: String,
         themeColor: CooperativeThemeColor
+    ) -> Unit,
+    onDeleteAccount: (CooperativeAccount) -> Unit,
+    onDeleteAllSampleData: () -> Unit,
+    onLoadSampleData: () -> Unit,
+    onUpdateTransaction: (
+        account: CooperativeAccount,
+        original: SavingsTransaction,
+        dateMs: Long,
+        direction: TransactionDirection,
+        amount: Long,
+        description: String,
+        sandiCode: String
     ) -> Unit,
     onToggleTransactionVerified: (SavingsTransaction) -> Unit,
     onDeleteTransaction: (CooperativeAccount, SavingsTransaction) -> Unit,
-    availableUpdate: AppReleaseInfo? = null,
-    hasUnseenWhatsNew: Boolean = false,
-    onOpenUpdateDialog: () -> Unit = {},
+    availableUpdate: AppReleaseInfo?,
+    hasUnseenWhatsNew: Boolean,
+    onOpenUpdateDialog: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedFilterCoopId by remember { mutableStateOf<String?>(null) }
-    var showAddCoopDialog by remember { mutableStateOf(false) }
-    var editingCoop by remember { mutableStateOf<CooperativeAccount?>(null) }
-    var selectedTx by remember { mutableStateOf<SavingsTransaction?>(null) }
+    val context = LocalContext.current
+    val isDark = isSystemInDarkTheme()
 
-    val cooperatives = (cooperativesState as? UiState.Success)?.data ?: emptyList()
-    val transactions = (transactionsState as? UiState.Success)?.data ?: emptyList()
+    var showAddDialog by remember { mutableStateOf(false) }
+    var editingAccount by remember { mutableStateOf<CooperativeAccount?>(null) }
+    var deletingAccount by remember { mutableStateOf<CooperativeAccount?>(null) }
+    var askDeleteAllSamples by remember { mutableStateOf(false) }
+    var inspectingTx by remember { mutableStateOf<SavingsTransaction?>(null) }
+    var editingTx by remember { mutableStateOf<Pair<CooperativeAccount, SavingsTransaction>?>(null) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
 
-    val filteredCooperatives = remember(cooperatives, selectedFilterCoopId) {
-        if (selectedFilterCoopId == null) cooperatives
-        else cooperatives.filter { it.id == selectedFilterCoopId }
+    val accounts = (cooperativesState as? UiState.Success)?.data.orEmpty()
+    val transactions = (transactionsState as? UiState.Success)?.data.orEmpty()
+
+    val txByAccount = remember(transactions) { transactions.groupBy { it.cooperativeId } }
+    val runningBalanceMap = remember(txByAccount) {
+        buildMap<String, Long> {
+            txByAccount.values.forEach { list ->
+                computeChronologicalPassbook(list).forEach { row ->
+                    put(row.transaction.id, row.computedRunningBalance)
+                }
+            }
+        }
     }
-    val filteredTransactions = remember(transactions, selectedFilterCoopId) {
-        if (selectedFilterCoopId == null) transactions
-        else transactions.filter { it.cooperativeId == selectedFilterCoopId }
+
+    val totalCombinedBalance = remember(accounts) { accounts.sumOf { it.totalBalance } }
+    val totalKredit = remember(transactions) {
+        transactions.filter { it.directionEnum == TransactionDirection.KREDIT }.sumOf { it.amount }
+    }
+    val totalDebet = remember(transactions) {
+        transactions.filter { it.directionEnum == TransactionDirection.DEBET }.sumOf { it.amount }
+    }
+    val hasSampleData = remember(accounts) { accounts.any { it.isSampleAccount } }
+    val filteredAccounts = remember(accounts, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isBlank()) accounts
+        else accounts.filter {
+            it.name.contains(q, ignoreCase = true) ||
+                it.memberNumber.contains(q, ignoreCase = true) ||
+                it.branchOrLocation.contains(q, ignoreCase = true)
+        }
+    }
+    val recentTransactions = remember(transactions) {
+        transactions.sortedByDescending { it.transactionDateEpochMs }.take(6)
     }
 
-    val totalSaldo = remember(filteredCooperatives) { filteredCooperatives.sumOf { it.totalBalance } }
-    val totalPokok = remember(filteredCooperatives) { filteredCooperatives.sumOf { it.simpananPokok } }
-    val totalWajib = remember(filteredCooperatives) { filteredCooperatives.sumOf { it.simpananWajib } }
-    val totalSukarela = remember(filteredCooperatives) { filteredCooperatives.sumOf { it.tabunganSukarela } }
+    val copyAccountNumber = { number: String ->
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Nomor Rekening", number))
+        Toast.makeText(context, "Nomor rekening disalin: $number", Toast.LENGTH_SHORT).show()
+    }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    // Dialogs
+    if (showAddDialog) {
+        AccountFormDialog(
+            defaultOwnerName = memberDisplayName,
+            isSaving = isSaving,
+            onDismiss = { showAddDialog = false },
+            onConfirm = { name, number, owner, address, color, initialBal ->
+                onAddAccount(name, number, owner, address, color, initialBal)
+                showAddDialog = false
+            }
+        )
+    }
+
+    editingAccount?.let { acc ->
+        AccountFormDialog(
+            initial = acc,
+            defaultOwnerName = memberDisplayName,
+            isSaving = isSaving,
+            onDismiss = { editingAccount = null },
+            onDeleteRequest = {
+                editingAccount = null
+                deletingAccount = acc
+            },
+            onConfirm = { name, number, owner, address, color, _ ->
+                onUpdateAccount(acc.id, name, number, owner, address, color)
+                editingAccount = null
+            }
+        )
+    }
+
+    deletingAccount?.let { acc ->
+        ConfirmDeleteDialog(
+            title = "Hapus Rekening?",
+            message = "Rekening \"${acc.name}\" (${acc.memberNumber}) beserta seluruh riwayat tabungannya akan dihapus permanen.",
+            confirmLabel = "Hapus Rekening",
+            onDismiss = { deletingAccount = null },
+            onConfirm = {
+                onDeleteAccount(acc)
+                deletingAccount = null
+            }
+        )
+    }
+
+    if (askDeleteAllSamples) {
+        ConfirmDeleteDialog(
+            title = "Hapus Semua Data Contoh?",
+            message = "Semua rekening contoh dan riwayat mutasi bawaannya akan dihapus. Data rekening pribadi Anda tidak terpengaruh.",
+            confirmLabel = "Hapus Contoh",
+            onDismiss = { askDeleteAllSamples = false },
+            onConfirm = {
+                onDeleteAllSampleData()
+                askDeleteAllSamples = false
+            }
+        )
+    }
+
+    inspectingTx?.let { tx ->
+        val parentAcc = accounts.firstOrNull { it.id == tx.cooperativeId }
+        TransactionDetailDialog(
+            transaction = tx,
+            computedRunningBalance = runningBalanceMap[tx.id],
+            onDismiss = { inspectingTx = null },
+            onEdit = {
+                inspectingTx = null
+                if (parentAcc != null) editingTx = parentAcc to tx
+            },
+            onToggleVerified = {
+                onToggleTransactionVerified(tx)
+                inspectingTx = null
+            },
+            onDelete = {
+                if (parentAcc != null) onDeleteTransaction(parentAcc, tx)
+                inspectingTx = null
+            }
+        )
+    }
+
+    editingTx?.let { (acc, tx) ->
+        TransactionFormDialog(
+            account = acc,
+            initial = tx,
+            isSaving = isSaving,
+            onDismiss = { editingTx = null },
+            onConfirm = { dateMs, dir, amount, desc, sandi ->
+                onUpdateTransaction(acc, tx, dateMs, dir, amount, desc, sandi)
+                editingTx = null
+            }
+        )
+    }
+
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
         val isWide = maxWidth >= 720.dp
 
         LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .widthIn(max = 960.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Top Identity Header
-            item {
+            // Top App Header
+            item(key = "header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.logo_koperasi_tingwe),
-                            contentDescription = "Logo Koperasi Eco-Tembakau Tingwe",
+                            contentDescription = "Logo Buku Koperasi",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(42.dp)
                                 .clip(CircleShape)
                         )
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Buku Koperasi",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.primary
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Halo, $memberDisplayName",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = "Tabungan Pribadi • $memberDisplayName",
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
+                            onClick = onOpenUpdateDialog,
+                            shape = RoundedCornerShape(999.dp),
                             color = if (availableUpdate != null || hasUnseenWhatsNew) {
-                                MaterialTheme.colorScheme.tertiaryContainer
+                                MaterialTheme.colorScheme.primaryContainer
                             } else {
                                 MaterialTheme.colorScheme.surfaceVariant
                             },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .clickable(onClick = onOpenUpdateDialog)
-                                .testTag("app_update_button")
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.testTag("version_pill_button")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (availableUpdate != null || hasUnseenWhatsNew) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+
+                        Box {
+                            IconButton(
+                                onClick = { menuExpanded = true },
+                                modifier = Modifier.testTag("dashboard_menu_button")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.SystemUpdate,
-                                    contentDescription = "Cek pembaruan & changelog",
-                                    tint = if (availableUpdate != null || hasUnseenWhatsNew) {
-                                        MaterialTheme.colorScheme.onTertiaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(15.dp)
+                                Icon(Icons.Filled.MoreVert, contentDescription = "Menu lainnya")
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Filled.Restore, contentDescription = null) },
+                                    text = { Text("Muat Data Contoh") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onLoadSampleData()
+                                    }
                                 )
-                                Text(
-                                    text = "v${BuildConfig.VERSION_NAME}",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (availableUpdate != null || hasUnseenWhatsNew) {
-                                        MaterialTheme.colorScheme.onTertiaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                if (hasSampleData) {
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Filled.DeleteSweep,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        text = {
+                                            Text(
+                                                "Hapus Semua Contoh",
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        onClick = {
+                                            menuExpanded = false
+                                            askDeleteAllSamples = true
+                                        }
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Filled.SystemUpdate, contentDescription = null) },
+                                    text = { Text("Cek Update & Changelog") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onOpenUpdateDialog()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null) },
+                                    text = { Text("Keluar Akun Google") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onSignOut()
                                     }
                                 )
                             }
                         }
-                        OutlinedButton(
-                            onClick = { showAddCoopDialog = true },
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier.testTag("add_coop_button")
+                    }
+                }
+            }
+
+            // Update Banner
+            if (availableUpdate != null) {
+                item(key = "update_banner") {
+                    Surface(
+                        onClick = onOpenUpdateDialog,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("update_available_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SystemUpdate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Update v${availableUpdate.versionName} tersedia",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = "Ketuk untuk melihat apa yang baru & unduh APK.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Filled.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Hero Combined Balance Vault Card
+            item(key = "hero_balance") {
+                FuturisticVaultHeroCard(
+                    totalBalance = totalCombinedBalance,
+                    totalKredit = totalKredit,
+                    totalDebet = totalDebet,
+                    accountCount = accounts.size,
+                    hideBalances = hideBalances,
+                    onToggleHideBalances = onToggleHideBalances,
+                    onScanClick = { onNavigateToScan(false) },
+                    onAddAccountClick = { showAddDialog = true }
+                )
+            }
+
+            // Slim Sample Data Notice Banner
+            if (hasSampleData) {
+                item(key = "sample_banner") {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (isDark) 0.55f else 0.7f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Ada rekening contoh — bisa diedit atau dihapus semua.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = { askDeleteAllSamples = true },
+                                enabled = !isSaving,
+                                modifier = Modifier.testTag("delete_all_samples_button")
+                            ) {
+                                Text(
+                                    text = "Hapus Contoh",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Section Header: Daftar Rekening
+            item(key = "accounts_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = "Daftar Rekening",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Ketuk rekening untuk buka buku tabungan & input mutasi",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(
+                            onClick = { showAddDialog = true },
+                            modifier = Modifier.testTag("header_add_account_button")
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Koperasi")
+                            Text("Tambah", fontWeight = FontWeight.Bold)
                         }
-                        IconButton(
-                            onClick = onSignOut,
-                            modifier = Modifier.testTag("sign_out_button")
+                    }
+
+                    if (accounts.size > 3) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Cari nama bank/koperasi, nomor, alamat...") },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("search_account_input")
+                        )
+                    }
+                }
+            }
+
+            // Accounts List / States
+            when (cooperativesState) {
+                is UiState.Loading -> {
+                    item(key = "loading_accounts") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 36.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Logout,
-                                contentDescription = "Keluar akun",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            CircularProgressIndicator()
                         }
                     }
                 }
-            }
 
-            if (availableUpdate != null) {
-                item {
-                    Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenUpdateDialog)
-                            .testTag("dashboard_update_banner")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.SystemUpdate,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                                Column {
-                                    Text(
-                                        text = "Pembaruan Tersedia: ${availableUpdate.tagName}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
-                                    Text(
-                                        text = "Ketuk untuk melihat What's New dan mengunduh APK terbaru.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
-                                }
-                            }
-                            TextButton(onClick = onOpenUpdateDialog) {
-                                Text("Update")
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Loading / Error States
-            if (cooperativesState is UiState.Loading) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
-            } else if (cooperativesState is UiState.Error) {
-                item {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = cooperativesState.message,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                }
-            }
-
-            // Hero Total Savings Card
-            item {
-                HeroPortfolioCard(
-                    totalSaldo = totalSaldo,
-                    totalPokok = totalPokok,
-                    totalWajib = totalWajib,
-                    totalSukarela = totalSukarela,
-                    coopCount = filteredCooperatives.size,
-                    onScanStruk = { onNavigateToScan(false) },
-                    onManualInput = { onNavigateToScan(true) }
-                )
-            }
-
-            // Filter Strip by Cooperative
-            if (cooperatives.isNotEmpty()) {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = selectedFilterCoopId == null,
-                            onClick = { selectedFilterCoopId = null },
-                            label = { Text("Semua Koperasi (${cooperatives.size})") },
-                            modifier = Modifier.testTag("filter_all_coops")
-                        )
-                        cooperatives.forEach { coop ->
-                            FilterChip(
-                                selected = selectedFilterCoopId == coop.id,
-                                onClick = {
-                                    selectedFilterCoopId = if (selectedFilterCoopId == coop.id) null else coop.id
-                                },
-                                label = { Text(coop.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Chart + Cooperative Breakdown (side-by-side on wide screens)
-            if (isWide) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        BalanceMovementChart(
-                            transactions = filteredTransactions,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                is UiState.Error -> {
+                    item(key = "error_accounts") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Rincian Saldo per Koperasi",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onBackground
+                                text = cooperativesState.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(16.dp)
                             )
-                            filteredCooperatives.forEach { coop ->
-                                CooperativeBreakdownCard(
-                                    coop = coop,
-                                    onOpenPassbook = { onOpenPassbook(coop.id) },
-                                    onEdit = { editingCoop = coop }
-                                )
+                        }
+                    }
+                }
+
+                is UiState.Success -> {
+                    if (accounts.isEmpty()) {
+                        item(key = "empty_accounts") {
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(56.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Filled.AccountBalance,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(28.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "Belum Ada Rekening Tabungan",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Tambahkan rekening koperasi atau bank tempat Anda menabung, atau muat data contoh untuk mencoba.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Button(
+                                            onClick = { showAddDialog = true },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .testTag("empty_add_account_button")
+                                        ) {
+                                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Tambah Rekening")
+                                        }
+                                        OutlinedButton(
+                                            onClick = onLoadSampleData,
+                                            enabled = !isSaving,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .testTag("empty_load_sample_button")
+                                        ) {
+                                            Text("Muat Contoh")
+                                        }
+                                    }
+                                }
                             }
                         }
-                    }
-                }
-            } else {
-                item {
-                    BalanceMovementChart(transactions = filteredTransactions)
-                }
-
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Saldo per Koperasi",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        TextButton(onClick = { showAddCoopDialog = true }) {
-                            Text("+ Tambah")
+                    } else if (isWide) {
+                        val pairs = filteredAccounts.chunked(2)
+                        items(pairs, key = { row -> row.joinToString("_") { it.id } }) { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                pair.forEach { acc ->
+                                    val accTxs = txByAccount[acc.id].orEmpty()
+                                    AccountPassbookCard(
+                                        account = acc,
+                                        txCount = accTxs.size,
+                                        lastTxEpochMs = accTxs.maxOfOrNull { it.transactionDateEpochMs },
+                                        hideBalances = hideBalances,
+                                        onClick = { onOpenPassbook(acc.id) },
+                                        onCopyNumber = { copyAccountNumber(acc.memberNumber) },
+                                        onEdit = { editingAccount = acc },
+                                        onDelete = { deletingAccount = acc },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    } else {
+                        items(filteredAccounts, key = { it.id }) { acc ->
+                            val accTxs = txByAccount[acc.id].orEmpty()
+                            AccountPassbookCard(
+                                account = acc,
+                                txCount = accTxs.size,
+                                lastTxEpochMs = accTxs.maxOfOrNull { it.transactionDateEpochMs },
+                                hideBalances = hideBalances,
+                                onClick = { onOpenPassbook(acc.id) },
+                                onCopyNumber = { copyAccountNumber(acc.memberNumber) },
+                                onEdit = { editingAccount = acc },
+                                onDelete = { deletingAccount = acc }
+                            )
                         }
                     }
                 }
-
-                if (filteredCooperatives.isEmpty() && cooperativesState is UiState.Success) {
-                    item {
-                        EmptyCooperativeCard(onAdd = { showAddCoopDialog = true })
-                    }
-                } else {
-                    items(filteredCooperatives, key = { it.id }) { coop ->
-                        CooperativeBreakdownCard(
-                            coop = coop,
-                            onOpenPassbook = { onOpenPassbook(coop.id) },
-                            onEdit = { editingCoop = coop }
-                        )
-                    }
-                }
             }
 
-            // Recent Transactions
-            item {
-                Text(
-                    text = "Mutasi Terbaru Lintas Koperasi",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-
-            if (filteredTransactions.isEmpty()) {
-                item {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Belum ada transaksi tercatat. Mulai dengan Scan Struk atau Input Manual.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(18.dp)
-                        )
-                    }
-                }
-            } else {
-                items(filteredTransactions.take(10), key = { it.id }) { tx ->
-                    RecentTransactionRow(
-                        transaction = tx,
-                        onClick = { selectedTx = tx }
+            // Combined Balance Growth Chart
+            if (transactions.size >= 2) {
+                item(key = "growth_chart") {
+                    BalanceMovementChart(
+                        transactions = transactions,
+                        title = "Tren Saldo Gabungan",
+                        hideAmounts = hideBalances
                     )
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(16.dp)) }
+            // Recent Activity
+            if (recentTransactions.isNotEmpty()) {
+                item(key = "recent_header") {
+                    Text(
+                        text = "Aktivitas Terbaru",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                items(recentTransactions, key = { "recent_${it.id}" }) { tx ->
+                    val isKredit = tx.directionEnum == TransactionDirection.KREDIT
+                    val amtColor = if (isKredit) {
+                        if (isDark) KreditEmeraldDark else KreditEmerald
+                    } else {
+                        if (isDark) DebetTerracottaDark else DebetTerracotta
+                    }
+                    Surface(
+                        onClick = { inspectingTx = tx },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("recent_tx_${tx.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = amtColor.copy(alpha = 0.14f),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (isKredit) {
+                                            Icons.AutoMirrored.Filled.TrendingUp
+                                        } else {
+                                            Icons.AutoMirrored.Filled.TrendingDown
+                                        },
+                                        contentDescription = tx.directionEnum.shortLabel,
+                                        tint = amtColor,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = tx.description.ifBlank { tx.directionEnum.displayName },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${tx.cooperativeName} • ${formatFullDate(tx.transactionDateEpochMs)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = if (hideBalances) {
+                                        "Rp ••••"
+                                    } else {
+                                        (if (isKredit) "+" else "-") + formatRupiah(tx.amount)
+                                    },
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = amtColor
+                                )
+                                Text(
+                                    text = tx.directionEnum.shortLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(16.dp)) }
         }
-    }
-
-    if (showAddCoopDialog || editingCoop != null) {
-        CooperativeFormDialog(
-            existing = editingCoop,
-            defaultMemberName = memberDisplayName,
-            isSaving = isSaving,
-            onDismiss = {
-                showAddCoopDialog = false
-                editingCoop = null
-            },
-            onSaveNew = { name, memberNo, memberName, branch, color, pokok, wajib, sukarela ->
-                onAddCooperative(name, memberNo, memberName, branch, color, pokok, wajib, sukarela)
-                showAddCoopDialog = false
-            },
-            onUpdateExisting = { id, name, memberNo, memberName, branch, color ->
-                onUpdateCooperative(id, name, memberNo, memberName, branch, color)
-                editingCoop = null
-            }
-        )
-    }
-
-    val activeTx = selectedTx
-    if (activeTx != null) {
-        val matchingCoop = cooperatives.firstOrNull { it.id == activeTx.cooperativeId }
-        TransactionDetailDialog(
-            transaction = activeTx,
-            cooperative = matchingCoop,
-            onDismiss = { selectedTx = null },
-            onToggleVerified = { tx ->
-                onToggleTransactionVerified(tx)
-                selectedTx = tx.copy(verified = !tx.verified)
-            },
-            onOpenPassbook = { coopId ->
-                selectedTx = null
-                onOpenPassbook(coopId)
-            },
-            onDelete = { coop, tx ->
-                selectedTx = null
-                onDeleteTransaction(coop, tx)
-            }
-        )
     }
 }
 
 @Composable
-private fun HeroPortfolioCard(
-    totalSaldo: Long,
-    totalPokok: Long,
-    totalWajib: Long,
-    totalSukarela: Long,
-    coopCount: Int,
-    onScanStruk: () -> Unit,
-    onManualInput: () -> Unit
+private fun FuturisticVaultHeroCard(
+    totalBalance: Long,
+    totalKredit: Long,
+    totalDebet: Long,
+    accountCount: Int,
+    hideBalances: Boolean,
+    onToggleHideBalances: () -> Unit,
+    onScanClick: () -> Unit,
+    onAddAccountClick: () -> Unit
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
-
-    Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        border = BorderStroke(1.dp, AccentEmeraldGlow.copy(alpha = 0.35f)),
+        shadowElevation = 6.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(
@@ -533,117 +845,157 @@ private fun HeroPortfolioCard(
                 .fillMaxWidth()
                 .background(
                     Brush.linearGradient(
-                        colors = listOf(
-                            primary,
-                            Color(0xFF1B3F22),
-                            secondary.copy(alpha = 0.92f)
-                        )
+                        listOf(VaultMidnightStart, VaultMidnightMid, VaultMidnightEnd)
                     )
                 )
         ) {
+            // Subtle luminous radial aura & geometric arcs
             Canvas(modifier = Modifier.matchParentSize()) {
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.06f),
-                    radius = size.height * 0.65f,
-                    center = Offset(size.width * 0.92f, size.height * 0.15f)
+                    brush = Brush.radialGradient(
+                        colors = listOf(AccentEmeraldGlow.copy(alpha = 0.22f), Color.Transparent),
+                        center = Offset(size.width * 0.88f, size.height * 0.14f),
+                        radius = size.width * 0.55f
+                    ),
+                    radius = size.width * 0.55f,
+                    center = Offset(size.width * 0.88f, size.height * 0.14f)
                 )
                 drawCircle(
-                    color = Color(0xFFD6A665).copy(alpha = 0.10f),
-                    radius = size.height * 0.45f,
-                    center = Offset(size.width * 0.08f, size.height * 0.95f)
+                    brush = Brush.radialGradient(
+                        colors = listOf(AccentCyanGlow.copy(alpha = 0.16f), Color.Transparent),
+                        center = Offset(size.width * 0.1f, size.height * 0.92f),
+                        radius = size.width * 0.45f
+                    ),
+                    radius = size.width * 0.45f,
+                    center = Offset(size.width * 0.1f, size.height * 0.92f)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.05f),
+                    radius = size.width * 0.36f,
+                    center = Offset(size.width * 0.96f, size.height * 0.08f),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+                drawCircle(
+                    color = AccentEmeraldGlow.copy(alpha = 0.08f),
+                    radius = size.width * 0.52f,
+                    center = Offset(size.width * 0.96f, size.height * 0.08f),
+                    style = Stroke(width = 1.dp.toPx())
                 )
             }
 
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "TOTAL TABUNGAN ANGGOTA",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFFE7DFC9)
-                    )
-                    Surface(
-                        color = Color.White.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(20.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "$coopCount Koperasi Aktif",
+                            text = "TOTAL SALDO GABUNGAN",
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = AccentEmeraldGlow.copy(alpha = 0.18f),
+                            border = BorderStroke(0.8.dp, AccentEmeraldGlow.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = "$accountCount Rekening",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AccentEmeraldGlow,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onToggleHideBalances,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("toggle_hide_balance_button")
+                    ) {
+                        Icon(
+                            imageVector = if (hideBalances) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (hideBalances) "Tampilkan saldo" else "Sembunyikan saldo",
+                            tint = Color.White.copy(alpha = 0.85f)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = formatRupiah(totalSaldo),
+                    text = if (hideBalances) "Rp ••••••••" else formatRupiah(totalBalance),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
                     color = Color.White,
-                    modifier = Modifier.testTag("total_balance_text")
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("hero_total_balance_text")
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                // Mini stat row (Total Setor & Total Tarik)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    SavingsPill(
-                        label = "Pokok",
-                        amount = totalPokok,
+                    HeroMiniStat(
+                        label = "Total Nabung",
+                        value = if (hideBalances) "Rp ••••" else formatRupiah(totalKredit),
+                        accent = AccentEmeraldGlow,
                         modifier = Modifier.weight(1f)
                     )
-                    SavingsPill(
-                        label = "Wajib",
-                        amount = totalWajib,
-                        modifier = Modifier.weight(1f)
-                    )
-                    SavingsPill(
-                        label = "Sukarela",
-                        amount = totalSukarela,
+                    HeroMiniStat(
+                        label = "Total Tarik",
+                        value = if (hideBalances) "Rp ••••" else formatRupiah(totalDebet),
+                        accent = DebetTerracottaDark,
                         modifier = Modifier.weight(1f)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                // Primary Actions
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
-                        onClick = onScanStruk,
+                        onClick = onScanClick,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFF6E2BA),
-                            contentColor = Color(0xFF281A06)
+                            containerColor = AccentEmeraldGlow,
+                            contentColor = VaultMidnightStart
                         ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .testTag("hero_scan_struk_button")
+                            .testTag("hero_scan_button")
                     ) {
                         Icon(Icons.Filled.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Scan Struk", fontWeight = FontWeight.Bold)
                     }
+
                     OutlinedButton(
-                        onClick = onManualInput,
+                        onClick = onAddAccountClick,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .testTag("hero_manual_input_button")
+                            .testTag("hero_add_account_button")
                     ) {
-                        Icon(Icons.Filled.AddCard, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Input Manual")
+                        Text("Rekening", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -652,28 +1004,30 @@ private fun HeroPortfolioCard(
 }
 
 @Composable
-private fun SavingsPill(
+private fun HeroMiniStat(
     label: String,
-    amount: Long,
+    value: String,
+    accent: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = Color.Black.copy(alpha = 0.22f),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = 0.06f),
+        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.12f)),
         modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFE7DFC9)
+                color = Color.White.copy(alpha = 0.68f)
             )
             Text(
-                text = formatRupiah(amount, includePrefix = false),
+                text = value,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -682,273 +1036,210 @@ private fun SavingsPill(
 }
 
 @Composable
-private fun CooperativeBreakdownCard(
-    coop: CooperativeAccount,
-    onOpenPassbook: () -> Unit,
-    onEdit: () -> Unit
+private fun AccountPassbookCard(
+    account: CooperativeAccount,
+    txCount: Int,
+    lastTxEpochMs: Long?,
+    hideBalances: Boolean,
+    onClick: () -> Unit,
+    onCopyNumber: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val accent = cooperativeAccentColor(coop.themeColor)
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-        modifier = Modifier
+    val isDark = isSystemInDarkTheme()
+    val accent = cooperativeAccentColor(account.themeColor, dark = isDark)
+    val glow = cooperativeAccentColor(account.themeColor, dark = true)
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, accent.copy(alpha = if (isDark) 0.42f else 0.28f)),
+        shadowElevation = 2.dp,
+        modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpenPassbook)
-            .testTag("coop_card_${coop.id}")
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .testTag("account_card_${account.id}")
     ) {
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            // Luminous futuristic top strip
             Box(
                 modifier = Modifier
-                    .width(7.dp)
-                    .height(152.dp)
-                    .background(accent)
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .background(cooperativeCardGradient(account.themeColor))
             )
+
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = coop.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${coop.memberNumber} • ${coop.branchOrLocation.ifBlank { "Unit Utama" }}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = onEdit,
-                        modifier = Modifier.size(36.dp)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(cooperativeCardGradient(account.themeColor))
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Edit,
-                            contentDescription = "Edit ${coop.name}",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            imageVector = Icons.Filled.AccountBalance,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
-                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    Column {
-                        Text(
-                            text = "Saldo Tabungan",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = formatRupiah(coop.totalBalance),
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = accent
-                        )
-                    }
-                    Surface(
-                        color = accent.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = account.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (account.isSampleAccount) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = glow.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = "Contoh",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = accent,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(onClick = onCopyNumber)
+                                .padding(vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = account.memberNumber,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.ContentCopy,
+                                contentDescription = "Salin nomor rekening",
+                                tint = accent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+
+                    Row {
+                        IconButton(
+                            onClick = onEdit,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("edit_account_${account.id}")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(15.dp)
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = "Edit rekening",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Buku Kas",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = accent
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
+                        }
+                        IconButton(
+                            onClick = onDelete,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("delete_account_${account.id}")
+                        ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(14.dp)
+                                imageVector = Icons.Filled.DeleteOutline,
+                                contentDescription = "Hapus rekening",
+                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    MiniBucketChip("Pokok", coop.simpananPokok, Modifier.weight(1f))
-                    MiniBucketChip("Wajib", coop.simpananWajib, Modifier.weight(1f))
-                    MiniBucketChip("Sukarela", coop.tabunganSukarela, Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MiniBucketChip(label: String, value: Long, modifier: Modifier = Modifier) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-        shape = RoundedCornerShape(8.dp),
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = formatRupiah(value, includePrefix = false),
-                fontFamily = JetBrainsMonoFontFamily,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun RecentTransactionRow(
-    transaction: SavingsTransaction,
-    onClick: () -> Unit
-) {
-    val isKredit = transaction.directionEnum == TransactionDirection.KREDIT
-    val amountColor = if (isKredit) KreditEmerald else DebetTerracotta
-
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.medium,
-        tonalElevation = 1.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .testTag("recent_tx_${transaction.id}")
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(
-                color = amountColor.copy(alpha = 0.13f),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = transaction.sandiCode.take(3),
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = amountColor
-                    )
-                }
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = transaction.description,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (transaction.verified) {
+                if (account.branchOrLocation.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
                         Icon(
-                            imageVector = Icons.Filled.Verified,
-                            contentDescription = "Terverifikasi",
-                            tint = MaterialTheme.colorScheme.primary,
+                            imageVector = Icons.Filled.LocationOn,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = account.branchOrLocation,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                Text(
-                    text = "${transaction.cooperativeName} • ${transaction.savingsTypeEnum.shortLabel} • ${transaction.dateLabel}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
 
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = (if (isKredit) "+" else "-") + formatRupiah(transaction.amount, includePrefix = false),
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = amountColor
-                )
-                Text(
-                    text = "Saldo ${formatRupiah(transaction.runningBalance, includePrefix = false)}",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyCooperativeCard(onAdd: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(40.dp)
-            )
-            Text(
-                text = "Belum Ada Koperasi Terdaftar",
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                text = "Tambahkan buku tabungan koperasi pertama Anda untuk mulai mencatat setoran dan tarikan.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Button(onClick = onAdd) {
-                Text("Tambah Koperasi")
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = "Saldo Rekening",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (hideBalances) "Rp ••••••" else formatRupiah(account.totalBalance),
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = accent
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "$txCount mutasi",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = lastTxEpochMs?.let { "Terakhir ${formatPassbookDate(it)}" } ?: "Belum ada mutasi",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
         }
     }
