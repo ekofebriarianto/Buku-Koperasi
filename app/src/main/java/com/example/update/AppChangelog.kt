@@ -9,6 +9,17 @@ data class ChangelogRelease(
 object AppChangelog {
     val entries: List<ChangelogRelease> = listOf(
         ChangelogRelease(
+            versionName = "1.3.0",
+            releaseDate = "5 Des 2026",
+            highlights = listOf(
+                "Scan struk 100% offline dengan ML Kit OCR — lebih cepat, akurat membaca nota koperasi/bank, tanpa kuota internet maupun token AI.",
+                "Firebase mode offline-first: transaksi & auto-backup harian berjalan instan di lokal HP; koneksi cloud hanya aktif saat tekan Backup Cloud atau Restore Cloud (ada indikator titik jika ada data belum di-backup).",
+                "Card saldo di Beranda, daftar rekening, dan sampul Buku Tabungan kini lebih compact serta fixed (tetap muncul di atas saat daftar digeser).",
+                "Perbaikan loading simpan macet dengan penyimpanan lokal instan, pencegahan double-tap, dan form hanya dibersihkan jika simpan berhasil.",
+                "Notifikasi status simpan, validasi, sinkron cloud, dan error kini memakai Toast native Android yang cepat dan jelas."
+            )
+        ),
+        ChangelogRelease(
             versionName = "1.2.2",
             releaseDate = "5 Des 2026",
             highlights = listOf(

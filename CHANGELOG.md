@@ -2,6 +2,17 @@
 
 Semua perubahan penting pada aplikasi **Buku Koperasi** dicatat di file ini.
 
+## [1.3.0] - 2026-12-05
+### Baru (What's New)
+- **Scan Struk 100% Offline (ML Kit OCR)**: Mengganti pemindaian struk berbasis AI cloud menjadi OCR offline **Google ML Kit Text Recognition** yang tertanam langsung di aplikasi. Lebih cepat, akurat membaca format nota koperasi/bank Indonesia (termasuk koreksi angka pada nomor rekening, tanggal, nominal, dan jenis transaksi), tanpa kuota internet maupun token AI.
+- **Mode Offline-First & Sinkron Cloud Manual**: Firebase Firestore kini otomatis berjalan *offline* sejak aplikasi dibuka agar tidak boros kuota/token. Semua baca-tulis dan auto-backup harian bekerja instan di penyimpanan lokal HP. Koneksi cloud hanya dibuka sementara saat pengguna menekan tombol **Backup Cloud** atau **Restore Cloud** di dialog Backup (lengkap dengan indikator titik di ikon Backup jika ada perubahan lokal yang belum disinkronkan).
+- **Card Saldo Compact & Fixed (Pinned)**: Kartu ringkasan saldo gabungan di Beranda, kartu daftar rekening, dan kartu sampul rekening di Buku Tabungan didesain ulang lebih ringkas dan efisien tanpa mengurangi informasi. Header beserta kartu ringkasan kini **tetap tampil (fixed)** di bagian atas saat daftar mutasi/rekening digeser ke bawah (otomatis ikut scroll pada layar pendek/landscape).
+
+### Perbaikan & Peningkatan
+- **Perbaikan Loading Simpan Macet**: Menyelesaikan masalah indikator *"Menyimpan..."* yang terus berputar saat input transaksi dengan penyimpanan cache lokal instan, pengaman `try/finally` pada seluruh status loading, pencegahan ketuk ganda, serta pembersihan form hanya jika simpan benar-benar berhasil.
+- **Notifikasi Toast Native Android**: Mengganti banner snackbar dengan notifikasi **Toast** bawaan Android untuk status simpan, validasi input, backup/restore, dan pesan error Firestore yang ramah dalam bahasa Indonesia.
+- **Dokumentasi GitHub (`README.md`)**: Menambahkan dokumentasi lengkap repositori, fitur utama, cara instalasi rilis APK, konfigurasi GitHub Actions, serta panduan privasi dan izin.
+
 ## [1.2.2] - 2026-12-05
 ### Perbaikan & Peningkatan (What's New)
 - **Perbaikan Logo / Ikon Aplikasi**: Memperbaiki format XML background *adaptive icon* sehingga logo **Buku Koperasi** tampil normal di layar utama Android 8+, menyesuaikan skala layer depan di zona aman `66dp/108dp`, dan memperbarui ikon PNG kotak & bulat untuk semua resolusi layar.

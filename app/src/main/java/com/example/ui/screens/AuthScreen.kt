@@ -327,8 +327,8 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         )
                         FeatureRow(
                             icon = Icons.Filled.DocumentScanner,
-                            title = "Scan Struk Otomatis (AI)",
-                            subtitle = "Foto slip setoran/penarikan untuk mencatat langsung ke rekening."
+                            title = "Scan Struk Offline (OCR)",
+                            subtitle = "Baca foto nota setoran/penarikan langsung di perangkat tanpa AI & tanpa internet."
                         )
                     }
                 }

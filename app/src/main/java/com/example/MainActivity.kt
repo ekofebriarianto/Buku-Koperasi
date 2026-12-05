@@ -1,6 +1,7 @@
 package com.example
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -33,8 +34,6 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -157,9 +156,11 @@ private fun AuthenticatedKoperasiApp(
                 }
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
+                // Keep Firestore offline by default; user explicitly triggers cloud sync/backup/restore
+                runCatching { db.disableNetwork() }
                 MainViewModel(
                     appContext = app,
-                    repository = KoperasiRepository(db),
+                    repository = KoperasiRepository(db = db, appContext = app),
                     ocrRepository = ReceiptOcrRepository(),
                     updateRepository = GitHubUpdateRepository(app),
                     currentUserId = currentUserId,
@@ -172,7 +173,7 @@ private fun AuthenticatedKoperasiApp(
     val cooperativesState by viewModel.cooperativesState.collectAsStateWithLifecycle()
     val transactionsState by viewModel.transactionsState.collectAsStateWithLifecycle()
     val ocrState by viewModel.ocrState.collectAsStateWithLifecycle()
-    val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
+    val statusToast by viewModel.statusToast.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
     val hideBalances by viewModel.hideBalances.collectAsStateWithLifecycle()
     val configuredRepo by viewModel.configuredRepo.collectAsStateWithLifecycle()
@@ -182,6 +183,9 @@ private fun AuthenticatedKoperasiApp(
     val skippedVersion by viewModel.skippedVersion.collectAsStateWithLifecycle()
     val backupStatus by viewModel.backupStatus.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
+    val isCloudSyncBusy by viewModel.isCloudSyncBusy.collectAsStateWithLifecycle()
+    val hasPendingCloudWrites by viewModel.hasPendingCloudWrites.collectAsStateWithLifecycle()
+    val lastCloudSyncEpochMs by viewModel.lastCloudSyncEpochMs.collectAsStateWithLifecycle()
     val pendingRestorePreview by viewModel.pendingRestorePreview.collectAsStateWithLifecycle()
     val backupFeedback by viewModel.backupFeedback.collectAsStateWithLifecycle()
 
@@ -206,13 +210,21 @@ private fun AuthenticatedKoperasiApp(
         }
     }
 
-    val snackbarHostState = remember { SnackbarHostState() }
+    var activeToast by remember { mutableStateOf<Toast?>(null) }
 
-    LaunchedEffect(statusBanner) {
-        val msg = statusBanner
-        if (msg != null) {
-            snackbarHostState.showSnackbar(msg)
-            viewModel.clearStatusBanner()
+    LaunchedEffect(statusToast?.id) {
+        val event = statusToast
+        if (event != null) {
+            activeToast?.cancel()
+            val duration = if (event.isLong || event.message.length > 60) {
+                Toast.LENGTH_LONG
+            } else {
+                Toast.LENGTH_SHORT
+            }
+            activeToast = Toast.makeText(context.applicationContext, event.message, duration).also {
+                it.show()
+            }
+            viewModel.clearStatusToast()
         }
     }
 
@@ -237,7 +249,6 @@ private fun AuthenticatedKoperasiApp(
 
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 if (!useNavRail) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
@@ -400,6 +411,8 @@ private fun AuthenticatedKoperasiApp(
                                 },
                                 availableUpdate = availableRelease,
                                 hasUnseenWhatsNew = hasUnseenWhatsNew,
+                                hasPendingCloudWrites = hasPendingCloudWrites,
+                                isCloudSyncBusy = isCloudSyncBusy,
                                 onOpenUpdateDialog = {
                                     viewModel.markWhatsNewSeen()
                                     showUpdateDialog = true
@@ -408,6 +421,11 @@ private fun AuthenticatedKoperasiApp(
                                     viewModel.clearBackupFeedback()
                                     viewModel.clearRestorePreview()
                                     showBackupDialog = true
+                                },
+                                onRestoreFromCloud = {
+                                    viewModel.restoreFromCloud {
+                                        selectedAccountId = null
+                                    }
                                 },
                                 onSignOut = {
                                     signOutUser(credentialManager = credentialManager, scope = scope)
@@ -432,7 +450,7 @@ private fun AuthenticatedKoperasiApp(
                                 },
                                 onScanBitmap = viewModel::scanReceiptBitmap,
                                 onResetOcr = viewModel::resetOcrState,
-                                onSaveTransaction = { acc, dateMs, sandi, desc, type, dir, amount, src, uri, summary ->
+                                onSaveTransaction = { acc, dateMs, sandi, desc, type, dir, amount, src, uri, summary, onSaved ->
                                     viewModel.recordTransaction(
                                         account = acc,
                                         transactionDateEpochMs = dateMs,
@@ -445,6 +463,7 @@ private fun AuthenticatedKoperasiApp(
                                         receiptImageLocalUri = uri,
                                         ocrSummary = summary,
                                         onSuccess = {
+                                            onSaved()
                                             selectedAccountId = acc.id
                                             scanOpenedFromPassbook = false
                                             activeTab = AppTab.PASSBOOK
@@ -537,6 +556,9 @@ private fun AuthenticatedKoperasiApp(
         BackupRestoreDialog(
             status = backupStatus,
             isBusy = isBackupBusy,
+            isCloudBusy = isCloudSyncBusy,
+            hasPendingCloudWrites = hasPendingCloudWrites,
+            lastCloudSyncEpochMs = lastCloudSyncEpochMs,
             pendingPreview = pendingRestorePreview,
             feedbackMessage = backupFeedback,
             onRefreshStatus = viewModel::refreshBackupStatus,
@@ -544,6 +566,12 @@ private fun AuthenticatedKoperasiApp(
             onFolderPicked = viewModel::onBackupFolderPicked,
             onResetFolder = viewModel::resetBackupFolderToDefault,
             onBackupNow = { viewModel.runManualBackup(silent = false) },
+            onBackupToCloud = viewModel::backupToCloud,
+            onRestoreFromCloud = {
+                viewModel.restoreFromCloud {
+                    selectedAccountId = null
+                }
+            },
             onPreviewLatestBackup = viewModel::previewRestoreFromLatestFile,
             onPreviewFileUri = viewModel::previewRestoreFromUri,
             onCancelPreview = viewModel::clearRestorePreview,

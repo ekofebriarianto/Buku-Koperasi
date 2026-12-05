@@ -1,8 +1,11 @@
 package com.example.data
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.example.R
 import com.example.util.formatPassbookDate
+import com.google.android.gms.tasks.Task
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -10,26 +13,284 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Calendar
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
+
+data class WriteResult<out T>(
+    val value: T,
+    val syncedToCloud: Boolean,
+    val queuedWhileOffline: Boolean = false
+)
+
+data class CloudSyncSummary(
+    val accountCount: Int,
+    val transactionCount: Int,
+    val syncedAtEpochMs: Long
+)
 
 class KoperasiRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val appContext: Context? = null
 ) {
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
+        db = FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        ),
+        appContext = context.applicationContext
     )
+
+    private val cloudSyncMutex = Mutex()
+    @Volatile
+    private var isCloudSessionActive: Boolean = false
+    private val lastCloudMutationError = AtomicReference<Throwable?>(null)
+
+    private val _coopPendingWrites = MutableStateFlow(false)
+    private val _txPendingWrites = MutableStateFlow(false)
+    val hasPendingCloudWrites: Flow<Boolean> = combine(
+        _coopPendingWrites,
+        _txPendingWrites
+    ) { coopPending, txPending -> coopPending || txPending }.distinctUntilChanged()
+
+    private val _delayedSyncWarnings = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val delayedSyncWarnings: SharedFlow<String> = _delayedSyncWarnings.asSharedFlow()
+
+    init {
+        // Keep Firestore disconnected by default so opening/using the app stays 100% local,
+        // saves instantaneously, and never burns continuous cloud reads/writes in the background.
+        runCatching { db.disableNetwork() }
+    }
+
+    private fun isDeviceOnline(): Boolean {
+        val ctx = appContext ?: return true
+        return runCatching {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return true
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }.getOrDefault(true)
+    }
+
+    /**
+     * Local-first write: while Firestore network is disabled (default mode), commit()
+     * atomically writes to the persistent on-device SQLite cache in milliseconds and
+     * queues the mutation locally until the user explicitly triggers Cloud Backup/Sync.
+     */
+    private suspend fun Task<Void>.awaitWriteOrQueueOffline(
+        timeoutMs: Long = WRITE_ACK_TIMEOUT_MS,
+        operationType: OperationType,
+        path: String
+    ): Pair<Boolean, Boolean> {
+        val shouldAwaitServer = isCloudSessionActive && isDeviceOnline() && timeoutMs > 0L
+
+        if (shouldAwaitServer) {
+            val acked = withTimeoutOrNull(timeoutMs) {
+                await()
+                true
+            }
+            if (acked == true) return true to false
+        }
+
+        if (isComplete) {
+            if (isSuccessful) return true to false
+            throw exception ?: IllegalStateException("Gagal menyimpan data.")
+        }
+
+        addOnFailureListener { delayedError ->
+            handleFirestoreError(delayedError, operationType, path)
+            val fsErr = generateSequence<Throwable>(delayedError) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (fsErr == null || fsErr.code in TERMINAL_SYNC_ERROR_CODES) {
+                lastCloudMutationError.compareAndSet(null, delayedError)
+                if (!isCloudSessionActive) {
+                    _delayedSyncWarnings.tryEmit(
+                        "Gagal sinkron ke server: ${friendlyFirestoreErrorMessage(delayedError, "Perubahan ditolak server.")}"
+                    )
+                }
+            }
+        }
+        return false to true
+    }
+
+    private suspend fun Query.getWithCacheFallback(
+        timeoutMs: Long = READ_TIMEOUT_MS
+    ): QuerySnapshot? {
+        if (!isCloudSessionActive || !isDeviceOnline()) {
+            return withTimeoutOrNull(CACHE_READ_TIMEOUT_MS) {
+                runCatching { get(Source.CACHE).await() }.getOrNull()
+            }
+        }
+        val fromServerOrDefault = try {
+            withTimeoutOrNull(timeoutMs) {
+                get().await()
+            }
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
+                e.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
+            ) {
+                null
+            } else {
+                throw e
+            }
+        }
+        return fromServerOrDefault ?: withTimeoutOrNull(CACHE_READ_TIMEOUT_MS) {
+            runCatching { get(Source.CACHE).await() }.getOrNull()
+        }
+    }
+
+    /**
+     * Temporarily enables Firestore network ONLY to upload all pending local changes
+     * to Firebase Cloud, verifies server reachability with a single 1-doc read, then
+     * immediately disconnects again.
+     */
+    suspend fun backupToCloud(userId: String): Result<CloudSyncSummary> = cloudSyncMutex.withLock {
+        val path = "users/$userId/cooperatives"
+        return try {
+            val uid = requireUserId(userId)
+            if (!isDeviceOnline()) {
+                return Result.failure(
+                    IllegalStateException("Tidak ada koneksi internet. Hubungkan internet dulu untuk backup ke cloud.")
+                )
+            }
+            lastCloudMutationError.set(null)
+            isCloudSessionActive = true
+            try {
+                withTimeoutOrNull(CLOUD_OP_TIMEOUT_MS) {
+                    db.enableNetwork().await()
+                    true
+                } ?: throw IllegalStateException("Gagal membuka koneksi ke Firebase (timeout).")
+
+                withTimeoutOrNull(CLOUD_OP_TIMEOUT_MS) {
+                    db.waitForPendingWrites().await()
+                    true
+                } ?: throw IllegalStateException("Upload ke cloud terlalu lambat (timeout). Coba lagi saat sinyal stabil.")
+
+                val rejectedError = lastCloudMutationError.getAndSet(null)
+                if (rejectedError != null) {
+                    throw rejectedError
+                }
+
+                // Minimal 1-read verification so auth / App Check / rules rejection is always caught
+                withTimeoutOrNull(CLOUD_OP_TIMEOUT_MS) {
+                    coopsCol(uid).limit(1).get(Source.SERVER).await()
+                } ?: throw IllegalStateException("Server Firebase tidak merespons (timeout). Coba lagi.")
+
+                val localCoops = withTimeoutOrNull(CACHE_READ_TIMEOUT_MS) {
+                    runCatching { coopsCol(uid).get(Source.CACHE).await() }.getOrNull()
+                }
+                val localTxs = withTimeoutOrNull(CACHE_READ_TIMEOUT_MS) {
+                    runCatching { txCol(uid).get(Source.CACHE).await() }.getOrNull()
+                }
+                _coopPendingWrites.value = localCoops?.metadata?.hasPendingWrites() ?: false
+                _txPendingWrites.value = localTxs?.metadata?.hasPendingWrites() ?: false
+
+                Result.success(
+                    CloudSyncSummary(
+                        accountCount = localCoops?.size() ?: 0,
+                        transactionCount = localTxs?.size() ?: 0,
+                        syncedAtEpochMs = System.currentTimeMillis()
+                    )
+                )
+            } finally {
+                isCloudSessionActive = false
+                withContext(NonCancellable) {
+                    runCatching {
+                        withTimeoutOrNull(DISABLE_NETWORK_TIMEOUT_MS) {
+                            db.disableNetwork().await()
+                        }
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Temporarily enables Firestore network ONLY to download all accounts and transactions
+     * from Firebase Cloud into the local SQLite cache, then immediately disconnects again.
+     */
+    suspend fun restoreFromCloud(userId: String): Result<CloudSyncSummary> = cloudSyncMutex.withLock {
+        val path = "users/$userId"
+        return try {
+            val uid = requireUserId(userId)
+            if (!isDeviceOnline()) {
+                return Result.failure(
+                    IllegalStateException("Tidak ada koneksi internet. Hubungkan internet dulu untuk restore dari cloud.")
+                )
+            }
+            lastCloudMutationError.set(null)
+            isCloudSessionActive = true
+            try {
+                withTimeoutOrNull(CLOUD_OP_TIMEOUT_MS) {
+                    db.enableNetwork().await()
+                    true
+                } ?: throw IllegalStateException("Gagal membuka koneksi ke Firebase (timeout).")
+
+                val serverCoops = withTimeoutOrNull(CLOUD_OP_TIMEOUT_MS) {
+                    coopsCol(uid).get(Source.SERVER).await()
+                } ?: throw IllegalStateException("Gagal mengunduh rekening dari cloud (timeout).")
+
+                val serverTxs = withTimeoutOrNull(CLOUD_OP_TIMEOUT_MS) {
+                    txCol(uid).get(Source.SERVER).await()
+                } ?: throw IllegalStateException("Gagal mengunduh mutasi dari cloud (timeout).")
+
+                _coopPendingWrites.value = serverCoops.metadata.hasPendingWrites()
+                _txPendingWrites.value = serverTxs.metadata.hasPendingWrites()
+
+                Result.success(
+                    CloudSyncSummary(
+                        accountCount = serverCoops.size(),
+                        transactionCount = serverTxs.size(),
+                        syncedAtEpochMs = System.currentTimeMillis()
+                    )
+                )
+            } finally {
+                isCloudSessionActive = false
+                withContext(NonCancellable) {
+                    runCatching {
+                        withTimeoutOrNull(DISABLE_NETWORK_TIMEOUT_MS) {
+                            db.disableNetwork().await()
+                        }
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
+    }
 
     private fun requireUserId(expectedUserId: String? = null): String {
         val uid = auth.currentUser?.uid
@@ -51,13 +312,15 @@ class KoperasiRepository(
         val path = "users/$userId/cooperatives"
         emitAll(
             coopsCol(userId)
-                .snapshots()
+                .snapshots(MetadataChanges.INCLUDE)
                 .map { snapshot ->
+                    _coopPendingWrites.value = snapshot.metadata.hasPendingWrites()
                     snapshot.toObjects(
                         CooperativeAccount::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                     ).sortedByDescending { it.totalBalance }
                 }
+                .distinctUntilChanged()
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
@@ -77,13 +340,15 @@ class KoperasiRepository(
         val path = "users/$userId/transactions"
         emitAll(
             txCol(userId)
-                .snapshots()
+                .snapshots(MetadataChanges.INCLUDE)
                 .map { snapshot ->
+                    _txPendingWrites.value = snapshot.metadata.hasPendingWrites()
                     snapshot.toObjects(
                         SavingsTransaction::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                     ).sortedByDescending { it.transactionDateEpochMs }
                 }
+                .distinctUntilChanged()
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
@@ -106,7 +371,7 @@ class KoperasiRepository(
         address: String,
         themeColor: CooperativeThemeColor,
         initialBalance: Long
-    ): Result<String> {
+    ): Result<WriteResult<String>> {
         val cleanName = name.trim().take(80)
         val cleanAccountNo = accountNumber.trim().take(40)
         val cleanOwnerName = ownerName.trim().ifEmpty { "Pemilik Rekening" }.take(60)
@@ -166,8 +431,11 @@ class KoperasiRepository(
                 )
             }
 
-            batch.commit().await()
-            Result.success(coopId)
+            val (synced, offline) = batch.commit().awaitWriteOrQueueOffline(
+                operationType = OperationType.CREATE,
+                path = docPath
+            )
+            Result.success(WriteResult(coopId, synced, offline))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -185,7 +453,7 @@ class KoperasiRepository(
         address: String,
         themeColor: CooperativeThemeColor,
         existingTransactions: List<SavingsTransaction> = emptyList()
-    ): Result<Unit> {
+    ): Result<WriteResult<Unit>> {
         val docPath = "users/$userId/cooperatives/$accountId"
         return try {
             val uid = requireUserId(userId)
@@ -224,8 +492,11 @@ class KoperasiRepository(
                 )
             }
 
-            batch.commit().await()
-            Result.success(Unit)
+            val (synced, offline) = batch.commit().awaitWriteOrQueueOffline(
+                operationType = OperationType.UPDATE,
+                path = docPath
+            )
+            Result.success(WriteResult(Unit, synced, offline))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -236,27 +507,47 @@ class KoperasiRepository(
 
     suspend fun deleteAccountAndTransactions(
         userId: String,
-        accountId: String
-    ): Result<Unit> {
+        accountId: String,
+        knownTransactionIds: List<String> = emptyList()
+    ): Result<WriteResult<Unit>> {
         val docPath = "users/$userId/cooperatives/$accountId"
         return try {
             val uid = requireUserId(userId)
             require(accountId.isNotBlank()) { "ID rekening tidak valid." }
 
-            val txSnapshot = txCol(uid)
-                .whereEqualTo("cooperativeId", accountId)
-                .get()
-                .await()
+            val txRefs = if (knownTransactionIds.isNotEmpty()) {
+                knownTransactionIds.distinct().map { txCol(uid).document(it) }
+            } else {
+                txCol(uid)
+                    .whereEqualTo("cooperativeId", accountId)
+                    .getWithCacheFallback()
+                    ?.documents
+                    ?.map { it.reference }
+                    .orEmpty()
+            }
 
-            val txRefs = txSnapshot.documents.map { it.reference }
+            var allSynced = true
+            var anyOffline = false
             txRefs.chunked(400).forEach { chunk ->
                 val batch = db.batch()
                 chunk.forEach { batch.delete(it) }
-                batch.commit().await()
+                val (synced, offline) = batch.commit().awaitWriteOrQueueOffline(
+                    timeoutMs = if (allSynced) WRITE_ACK_TIMEOUT_MS else OFFLINE_QUEUE_GRACE_MS,
+                    operationType = OperationType.DELETE,
+                    path = docPath
+                )
+                if (!synced) allSynced = false
+                if (offline) anyOffline = true
             }
 
-            coopsCol(uid).document(accountId).delete().await()
-            Result.success(Unit)
+            val (coopSynced, coopOffline) = coopsCol(uid).document(accountId).delete().awaitWriteOrQueueOffline(
+                timeoutMs = if (allSynced) WRITE_ACK_TIMEOUT_MS else OFFLINE_QUEUE_GRACE_MS,
+                operationType = OperationType.DELETE,
+                path = docPath
+            )
+            if (!coopSynced) allSynced = false
+            if (coopOffline) anyOffline = true
+            Result.success(WriteResult(Unit, allSynced, anyOffline))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -265,12 +556,12 @@ class KoperasiRepository(
         }
     }
 
-    suspend fun deleteAllSampleData(userId: String): Result<Int> {
+    suspend fun deleteAllSampleData(userId: String): Result<WriteResult<Int>> {
         val path = "users/$userId/cooperatives"
         return try {
             val uid = requireUserId(userId)
-            val allCoops = coopsCol(uid).get().await()
-            val sampleCoopIds = allCoops.documents
+            val allCoops = coopsCol(uid).getWithCacheFallback()?.documents.orEmpty()
+            val sampleCoopIds = allCoops
                 .filter { doc ->
                     val id = doc.id
                     id.startsWith("coop_sample_") ||
@@ -281,29 +572,37 @@ class KoperasiRepository(
                 .map { it.id }
                 .toSet()
 
-            val allTxs = txCol(uid).get().await()
+            val allTxs = txCol(uid).getWithCacheFallback()?.documents.orEmpty()
             val refsToDelete = buildList {
-                allTxs.documents.forEach { doc ->
+                allTxs.forEach { doc ->
                     val coopId = doc.getString("cooperativeId").orEmpty()
                     val source = doc.getString("source").orEmpty()
                     if (coopId in sampleCoopIds || source == TransactionSource.SEED.name || doc.id.startsWith("tx_seed_")) {
                         add(doc.reference)
                     }
                 }
-                allCoops.documents.forEach { doc ->
+                allCoops.forEach { doc ->
                     if (doc.id in sampleCoopIds) {
                         add(doc.reference)
                     }
                 }
             }
 
+            var allSynced = true
+            var anyOffline = false
             refsToDelete.chunked(400).forEach { chunk ->
                 val batch = db.batch()
                 chunk.forEach { batch.delete(it) }
-                batch.commit().await()
+                val (synced, offline) = batch.commit().awaitWriteOrQueueOffline(
+                    timeoutMs = if (allSynced) WRITE_ACK_TIMEOUT_MS else OFFLINE_QUEUE_GRACE_MS,
+                    operationType = OperationType.DELETE,
+                    path = path
+                )
+                if (!synced) allSynced = false
+                if (offline) anyOffline = true
             }
 
-            Result.success(sampleCoopIds.size)
+            Result.success(WriteResult(sampleCoopIds.size, allSynced, anyOffline))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -325,7 +624,7 @@ class KoperasiRepository(
         source: TransactionSource,
         receiptImageLocalUri: String? = null,
         ocrSummary: String? = null
-    ): Result<String> {
+    ): Result<WriteResult<String>> {
         val txId = "tx_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val docPath = "users/$userId/transactions/$txId"
         return try {
@@ -342,11 +641,12 @@ class KoperasiRepository(
             val cleanSandi = sandiCode.trim().uppercase().take(12).ifEmpty { direction.defaultSandi }
             val safeDateMs = transactionDateEpochMs.coerceAtLeast(1L)
 
+            val safeCoopName = account.name.trim().ifEmpty { "Rekening" }.take(80)
             val pendingNewTx = SavingsTransaction(
                 id = txId,
                 userId = uid,
                 cooperativeId = account.id,
-                cooperativeName = account.name.take(80),
+                cooperativeName = safeCoopName,
                 transactionDateEpochMs = safeDateMs,
                 dateLabel = formatPassbookDate(safeDateMs),
                 sandiCode = cleanSandi,
@@ -385,7 +685,7 @@ class KoperasiRepository(
             val txPayload = buildMap<String, Any> {
                 put("userId", uid)
                 put("cooperativeId", account.id)
-                put("cooperativeName", account.name.take(80))
+                put("cooperativeName", safeCoopName)
                 put("transactionDateEpochMs", safeDateMs)
                 put("dateLabel", formatPassbookDate(safeDateMs))
                 put("sandiCode", cleanSandi)
@@ -421,8 +721,11 @@ class KoperasiRepository(
                     )
                 }
 
-            batch.commit().await()
-            Result.success(txId)
+            val (synced, offline) = batch.commit().awaitWriteOrQueueOffline(
+                operationType = OperationType.WRITE,
+                path = docPath
+            )
+            Result.success(WriteResult(txId, synced, offline))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -441,7 +744,7 @@ class KoperasiRepository(
         newAmount: Long,
         newDescription: String,
         newSandiCode: String = newDirection.defaultSandi
-    ): Result<Unit> {
+    ): Result<WriteResult<Unit>> {
         val docPath = "users/$userId/transactions/${originalTransaction.id}"
         return try {
             val uid = requireUserId(userId)
@@ -516,8 +819,11 @@ class KoperasiRepository(
                 )
             )
 
-            batch.commit().await()
-            Result.success(Unit)
+            val (synced, offline) = batch.commit().awaitWriteOrQueueOffline(
+                operationType = OperationType.UPDATE,
+                path = docPath
+            )
+            Result.success(WriteResult(Unit, synced, offline))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -530,20 +836,23 @@ class KoperasiRepository(
         userId: String,
         transactionId: String,
         newVerified: Boolean
-    ): Result<Unit> {
+    ): Result<WriteResult<Unit>> {
         val docPath = "users/$userId/transactions/$transactionId"
         return try {
             val uid = requireUserId(userId)
             require(transactionId.isNotBlank()) { "ID transaksi tidak valid." }
-            txCol(uid).document(transactionId)
+            val (synced, offline) = txCol(uid).document(transactionId)
                 .update(
                     mapOf(
                         "verified" to newVerified,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-                .await()
-            Result.success(Unit)
+                .awaitWriteOrQueueOffline(
+                    operationType = OperationType.UPDATE,
+                    path = docPath
+                )
+            Result.success(WriteResult(Unit, synced, offline))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -557,7 +866,7 @@ class KoperasiRepository(
         account: CooperativeAccount,
         existingAccountTransactions: List<SavingsTransaction>,
         transaction: SavingsTransaction
-    ): Result<Unit> {
+    ): Result<WriteResult<Unit>> {
         val docPath = "users/$userId/transactions/${transaction.id}"
         return try {
             val uid = requireUserId(userId)
@@ -592,8 +901,11 @@ class KoperasiRepository(
                     )
                 }
 
-            batch.commit().await()
-            Result.success(Unit)
+            val (synced, offline) = batch.commit().awaitWriteOrQueueOffline(
+                operationType = OperationType.DELETE,
+                path = docPath
+            )
+            Result.success(WriteResult(Unit, synced, offline))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -606,14 +918,14 @@ class KoperasiRepository(
         userId: String,
         ownerDisplayName: String,
         onlyIfEmpty: Boolean
-    ): Result<Boolean> {
+    ): Result<WriteResult<Boolean>> {
         val path = "users/$userId/cooperatives"
         return try {
             val uid = requireUserId(userId)
             if (onlyIfEmpty) {
-                val existing = coopsCol(uid).limit(1).get().await()
-                if (!existing.isEmpty) {
-                    return Result.success(false)
+                val existing = coopsCol(uid).limit(1).getWithCacheFallback()
+                if (existing != null && !existing.isEmpty) {
+                    return Result.success(WriteResult(false, syncedToCloud = true))
                 }
             }
 
@@ -748,8 +1060,11 @@ class KoperasiRepository(
                 )
             }
 
-            batch.commit().await()
-            Result.success(true)
+            val (synced, offline) = batch.commit().awaitWriteOrQueueOffline(
+                operationType = OperationType.WRITE,
+                path = path
+            )
+            Result.success(WriteResult(true, synced, offline))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -762,7 +1077,7 @@ class KoperasiRepository(
         userId: String,
         backup: ParsedBackupData,
         replaceExisting: Boolean
-    ): Result<Pair<Int, Int>> {
+    ): Result<WriteResult<Pair<Int, Int>>> {
         val path = "users/$userId/cooperatives"
         return try {
             val uid = requireUserId(userId)
@@ -770,18 +1085,32 @@ class KoperasiRepository(
                 "File backup tidak memiliki data rekening."
             }
 
+            var allSynced = true
+            var anyOffline = false
             if (replaceExisting) {
-                val existingTxs = txCol(uid).get().await()
-                existingTxs.documents.map { it.reference }.chunked(350).forEach { chunk ->
+                val existingTxs = txCol(uid).getWithCacheFallback(RESTORE_ACK_TIMEOUT_MS)?.documents.orEmpty()
+                existingTxs.map { it.reference }.chunked(350).forEach { chunk ->
                     val batch = db.batch()
                     chunk.forEach { batch.delete(it) }
-                    batch.commit().await()
+                    val (synced, offline) = batch.commit().awaitWriteOrQueueOffline(
+                        timeoutMs = if (allSynced) RESTORE_ACK_TIMEOUT_MS else OFFLINE_QUEUE_GRACE_MS,
+                        operationType = OperationType.DELETE,
+                        path = path
+                    )
+                    if (!synced) allSynced = false
+                    if (offline) anyOffline = true
                 }
-                val existingCoops = coopsCol(uid).get().await()
-                existingCoops.documents.map { it.reference }.chunked(350).forEach { chunk ->
+                val existingCoops = coopsCol(uid).getWithCacheFallback(RESTORE_ACK_TIMEOUT_MS)?.documents.orEmpty()
+                existingCoops.map { it.reference }.chunked(350).forEach { chunk ->
                     val batch = db.batch()
                     chunk.forEach { batch.delete(it) }
-                    batch.commit().await()
+                    val (synced, offline) = batch.commit().awaitWriteOrQueueOffline(
+                        timeoutMs = if (allSynced) RESTORE_ACK_TIMEOUT_MS else OFFLINE_QUEUE_GRACE_MS,
+                        operationType = OperationType.DELETE,
+                        path = path
+                    )
+                    if (!synced) allSynced = false
+                    if (offline) anyOffline = true
                 }
             }
 
@@ -822,7 +1151,13 @@ class KoperasiRepository(
                         )
                     )
                 }
-                batch.commit().await()
+                val (synced, offline) = batch.commit().awaitWriteOrQueueOffline(
+                    timeoutMs = if (allSynced) RESTORE_ACK_TIMEOUT_MS else OFFLINE_QUEUE_GRACE_MS,
+                    operationType = OperationType.WRITE,
+                    path = path
+                )
+                if (!synced) allSynced = false
+                if (offline) anyOffline = true
             }
 
             // 2. Write transactions in chunks of 350 (well below Firestore's 500-op batch limit)
@@ -864,15 +1199,38 @@ class KoperasiRepository(
                     }
                     batch.set(txCol(uid).document(tx.id), payload)
                 }
-                batch.commit().await()
+                val (synced, offline) = batch.commit().awaitWriteOrQueueOffline(
+                    timeoutMs = if (allSynced) RESTORE_ACK_TIMEOUT_MS else OFFLINE_QUEUE_GRACE_MS,
+                    operationType = OperationType.WRITE,
+                    path = path
+                )
+                if (!synced) allSynced = false
+                if (offline) anyOffline = true
             }
 
-            Result.success(accountsToWrite.size to validTxs.size)
+            Result.success(WriteResult(accountsToWrite.size to validTxs.size, allSynced, anyOffline))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
+    }
+
+    private companion object {
+        const val WRITE_ACK_TIMEOUT_MS = 450L
+        const val OFFLINE_QUEUE_GRACE_MS = 0L
+        const val RESTORE_ACK_TIMEOUT_MS = 1_500L
+        const val READ_TIMEOUT_MS = 2_000L
+        const val CACHE_READ_TIMEOUT_MS = 2_000L
+        const val CLOUD_OP_TIMEOUT_MS = 20_000L
+        const val DISABLE_NETWORK_TIMEOUT_MS = 3_000L
+
+        val TERMINAL_SYNC_ERROR_CODES = setOf(
+            FirebaseFirestoreException.Code.PERMISSION_DENIED,
+            FirebaseFirestoreException.Code.UNAUTHENTICATED,
+            FirebaseFirestoreException.Code.INVALID_ARGUMENT,
+            FirebaseFirestoreException.Code.FAILED_PRECONDITION
+        )
     }
 }

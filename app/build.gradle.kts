@@ -16,8 +16,8 @@ android {
     applicationId = "com.bukukoperasi.tingwe"
     minSdk = 24
     targetSdk = 36
-    versionCode = 7
-    versionName = "1.2.2"
+    versionCode = 8
+    versionName = "1.3.0"
 
     val defaultGithubRepo = (System.getenv("GITHUB_REPOSITORY")
       ?.takeIf { it.isNotBlank() } ?: "ekofebriarianto/Buku-Koperasi")
@@ -114,7 +114,8 @@ dependencies {
   // implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
-  implementation(libs.firebase.ai)
+  // implementation(libs.firebase.ai)
+  implementation(libs.mlkit.text.recognition)
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.auth)
   implementation(libs.androidx.credentials)

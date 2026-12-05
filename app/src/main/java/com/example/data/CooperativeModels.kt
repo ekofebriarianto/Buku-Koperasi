@@ -40,7 +40,7 @@ enum class TransactionDirection(val displayName: String, val shortLabel: String,
 }
 
 enum class TransactionSource(val label: String) {
-    SCAN_STRUK("Scan Struk AI"),
+    SCAN_STRUK("Scan Struk"),
     MANUAL("Input Manual"),
     SEED("Contoh");
 

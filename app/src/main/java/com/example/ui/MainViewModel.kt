@@ -19,6 +19,7 @@ import com.example.data.SavingsTransaction
 import com.example.data.SavingsType
 import com.example.data.TransactionDirection
 import com.example.data.TransactionSource
+import com.example.data.friendlyFirestoreErrorMessage
 import com.example.update.GitHubUpdateRepository
 import com.example.update.UpdateCheckResult
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -47,6 +48,12 @@ sealed interface OcrUiState {
     data class Success(val data: ExtractedReceiptData) : OcrUiState
     data class Error(val message: String) : OcrUiState
 }
+
+data class StatusToastEvent(
+    val id: Long = System.nanoTime(),
+    val message: String,
+    val isLong: Boolean = false
+)
 
 class MainViewModel(
     appContext: Context,
@@ -104,8 +111,8 @@ class MainViewModel(
     private val _ocrState = MutableStateFlow<OcrUiState>(OcrUiState.Idle)
     val ocrState: StateFlow<OcrUiState> = _ocrState.asStateFlow()
 
-    private val _statusBanner = MutableStateFlow<String?>(null)
-    val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+    private val _statusToast = MutableStateFlow<StatusToastEvent?>(null)
+    val statusToast: StateFlow<StatusToastEvent?> = _statusToast.asStateFlow()
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
@@ -142,15 +149,46 @@ class MainViewModel(
     private val _backupFeedback = MutableStateFlow<String?>(null)
     val backupFeedback: StateFlow<String?> = _backupFeedback.asStateFlow()
 
+    private val _isCloudSyncBusy = MutableStateFlow(false)
+    val isCloudSyncBusy: StateFlow<Boolean> = _isCloudSyncBusy.asStateFlow()
+
+    private val lastCloudSyncKey: String get() = "last_cloud_sync_$currentUserId"
+
+    private val _lastCloudSyncEpochMs = MutableStateFlow(appPrefs.getLong(lastCloudSyncKey, 0L))
+    val lastCloudSyncEpochMs: StateFlow<Long> = _lastCloudSyncEpochMs.asStateFlow()
+
+    val hasPendingCloudWrites: StateFlow<Boolean> = repository.hasPendingCloudWrites
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = false
+        )
+
     private val seedKey: String get() = "seed_handled_$currentUserId"
 
     init {
-        seedInitialDataOnce()
         if (_configuredRepo.value.isNotBlank()) {
             checkForUpdates()
         }
         refreshBackupStatus()
         observeAutoBackup()
+        observeDelayedSyncWarnings()
+    }
+
+    private fun postToast(message: String, isLong: Boolean = false) {
+        _statusToast.value = StatusToastEvent(
+            id = System.nanoTime(),
+            message = message,
+            isLong = isLong
+        )
+    }
+
+    private fun observeDelayedSyncWarnings() {
+        viewModelScope.launch {
+            repository.delayedSyncWarnings.collect { warning ->
+                postToast(warning, isLong = true)
+            }
+        }
     }
 
     private fun observeAutoBackup() {
@@ -238,21 +276,27 @@ class MainViewModel(
         }
         viewModelScope.launch {
             if (!silent) _isBackupBusy.value = true
-            backupManager.writeBackupOverwriting(accList, txList)
-                .onSuccess { status ->
-                    lastAutoBackupSignature = buildDataSignature(accList, txList)
-                    _backupStatus.value = status
-                    if (!silent) {
-                        _backupFeedback.value =
-                            "Backup berhasil disimpan (menimpa file lama): ${status.folderDisplayPath}/${status.fileName}"
+            try {
+                backupManager.writeBackupOverwriting(accList, txList)
+                    .onSuccess { status ->
+                        lastAutoBackupSignature = buildDataSignature(accList, txList)
+                        _backupStatus.value = status
+                        if (!silent) {
+                            _backupFeedback.value =
+                                "Backup berhasil disimpan (menimpa file lama): ${status.folderDisplayPath}/${status.fileName}"
+                            postToast("Backup tersimpan.")
+                        }
                     }
-                }
-                .onFailure { err ->
-                    if (!silent) {
-                        _backupFeedback.value = err.localizedMessage ?: "Gagal menyimpan file backup."
+                    .onFailure { err ->
+                        if (!silent) {
+                            val msg = err.localizedMessage ?: "Gagal menyimpan file backup."
+                            _backupFeedback.value = msg
+                            postToast("Backup belum tersimpan: $msg", isLong = true)
+                        }
                     }
-                }
-            if (!silent) _isBackupBusy.value = false
+            } finally {
+                if (!silent) _isBackupBusy.value = false
+            }
         }
     }
 
@@ -260,14 +304,17 @@ class MainViewModel(
         viewModelScope.launch {
             _isBackupBusy.value = true
             _backupFeedback.value = null
-            backupManager.readLatestBackup(memberDisplayName)
-                .onSuccess { parsed ->
-                    _pendingRestorePreview.value = parsed
-                }
-                .onFailure { err ->
-                    _backupFeedback.value = err.localizedMessage ?: "Gagal membaca file backup."
-                }
-            _isBackupBusy.value = false
+            try {
+                backupManager.readLatestBackup(memberDisplayName)
+                    .onSuccess { parsed ->
+                        _pendingRestorePreview.value = parsed
+                    }
+                    .onFailure { err ->
+                        _backupFeedback.value = err.localizedMessage ?: "Gagal membaca file backup."
+                    }
+            } finally {
+                _isBackupBusy.value = false
+            }
         }
     }
 
@@ -275,14 +322,17 @@ class MainViewModel(
         viewModelScope.launch {
             _isBackupBusy.value = true
             _backupFeedback.value = null
-            backupManager.readBackupFromUri(uri, memberDisplayName)
-                .onSuccess { parsed ->
-                    _pendingRestorePreview.value = parsed
-                }
-                .onFailure { err ->
-                    _backupFeedback.value = err.localizedMessage ?: "File backup JSON tidak valid."
-                }
-            _isBackupBusy.value = false
+            try {
+                backupManager.readBackupFromUri(uri, memberDisplayName)
+                    .onSuccess { parsed ->
+                        _pendingRestorePreview.value = parsed
+                    }
+                    .onFailure { err ->
+                        _backupFeedback.value = err.localizedMessage ?: "File backup JSON tidak valid."
+                    }
+            } finally {
+                _isBackupBusy.value = false
+            }
         }
     }
 
@@ -295,46 +345,101 @@ class MainViewModel(
     }
 
     fun confirmRestoreBackup(replaceExisting: Boolean, onDone: () -> Unit = {}) {
+        if (_isSaving.value || _isBackupBusy.value) return
         val parsed = _pendingRestorePreview.value ?: return
         viewModelScope.launch {
             _isBackupBusy.value = true
             _isSaving.value = true
-            val res = repository.restoreBackupData(
-                userId = currentUserId,
-                backup = parsed,
-                replaceExisting = replaceExisting
-            )
-            _isSaving.value = false
-            _isBackupBusy.value = false
-            res.onSuccess { (accCount, txCount) ->
+            val res = try {
+                repository.restoreBackupData(
+                    userId = currentUserId,
+                    backup = parsed,
+                    replaceExisting = replaceExisting
+                )
+            } finally {
+                _isSaving.value = false
+                _isBackupBusy.value = false
+            }
+            res.onSuccess { writeResult ->
+                val (accCount, txCount) = writeResult.value
                 appPrefs.edit().putBoolean(seedKey, true).apply()
                 _pendingRestorePreview.value = null
                 lastAutoBackupSignature = null
                 _backupFeedback.value = null
-                _statusBanner.value = "Restore berhasil: $accCount rekening & $txCount mutasi dipulihkan."
+                postToast("Restore tersimpan di HP: $accCount rekening & $txCount mutasi.")
                 onDone()
             }.onFailure { err ->
-                _backupFeedback.value = err.localizedMessage ?: "Gagal memulihkan data backup."
+                val msg = friendlyFirestoreErrorMessage(err, "Gagal memulihkan data backup.")
+                _backupFeedback.value = msg
+                postToast("Restore belum tersimpan: $msg", isLong = true)
+            }
+        }
+    }
+
+    fun backupToCloud() {
+        if (_isCloudSyncBusy.value || _isBackupBusy.value || _isSaving.value) return
+        viewModelScope.launch {
+            _isCloudSyncBusy.value = true
+            _backupFeedback.value = "Menghubungkan ke Firebase & mengunggah perubahan lokal..."
+            val res = try {
+                repository.backupToCloud(currentUserId)
+            } finally {
+                _isCloudSyncBusy.value = false
+            }
+            res.onSuccess { summary ->
+                appPrefs.edit().putLong(lastCloudSyncKey, summary.syncedAtEpochMs).apply()
+                _lastCloudSyncEpochMs.value = summary.syncedAtEpochMs
+                val msg = "Backup cloud berhasil (${summary.accountCount} rekening, ${summary.transactionCount} mutasi). Koneksi cloud dimatikan kembali."
+                _backupFeedback.value = msg
+                postToast("Backup cloud berhasil (${summary.accountCount} rekening, ${summary.transactionCount} mutasi).")
+            }.onFailure { err ->
+                val msg = friendlyFirestoreErrorMessage(err, "Gagal backup ke cloud.")
+                _backupFeedback.value = "Backup cloud gagal: $msg"
+                postToast("Gagal backup cloud: $msg", isLong = true)
+            }
+        }
+    }
+
+    fun restoreFromCloud(onDone: () -> Unit = {}) {
+        if (_isCloudSyncBusy.value || _isBackupBusy.value || _isSaving.value) return
+        viewModelScope.launch {
+            _isCloudSyncBusy.value = true
+            _backupFeedback.value = "Menghubungkan ke Firebase & mengunduh data dari cloud..."
+            val res = try {
+                repository.restoreFromCloud(currentUserId)
+            } finally {
+                _isCloudSyncBusy.value = false
+            }
+            res.onSuccess { summary ->
+                appPrefs.edit()
+                    .putLong(lastCloudSyncKey, summary.syncedAtEpochMs)
+                    .putBoolean(seedKey, true)
+                    .apply()
+                _lastCloudSyncEpochMs.value = summary.syncedAtEpochMs
+                lastAutoBackupSignature = null
+                val msg = if (summary.accountCount == 0 && summary.transactionCount == 0) {
+                    "Data di cloud masih kosong. Koneksi cloud dimatikan kembali."
+                } else {
+                    "Restore cloud berhasil: ${summary.accountCount} rekening & ${summary.transactionCount} mutasi dimuat ke HP. Koneksi cloud dimatikan kembali."
+                }
+                _backupFeedback.value = msg
+                postToast(
+                    if (summary.accountCount == 0 && summary.transactionCount == 0) {
+                        "Data di cloud masih kosong."
+                    } else {
+                        "Restore cloud berhasil: ${summary.accountCount} rekening & ${summary.transactionCount} mutasi."
+                    }
+                )
+                onDone()
+            }.onFailure { err ->
+                val msg = friendlyFirestoreErrorMessage(err, "Gagal restore dari cloud.")
+                _backupFeedback.value = "Restore cloud gagal: $msg"
+                postToast("Gagal restore cloud: $msg", isLong = true)
             }
         }
     }
 
     suspend fun getShareableBackupUri(): Uri? = backupManager.findLatestBackupUri()
-
-    private fun seedInitialDataOnce() {
-        if (appPrefs.getBoolean(seedKey, false)) return
-        viewModelScope.launch {
-            repository.seedSampleData(
-                userId = currentUserId,
-                ownerDisplayName = memberDisplayName,
-                onlyIfEmpty = true
-            ).onSuccess {
-                appPrefs.edit().putBoolean(seedKey, true).apply()
-            }.onFailure { error ->
-                Log.w(TAG, "Initial seed skipped or failed: ${error.message}")
-            }
-        }
-    }
 
     fun toggleHideBalances() {
         val next = !_hideBalances.value
@@ -343,44 +448,56 @@ class MainViewModel(
     }
 
     fun loadSampleDataManually() {
+        if (_isSaving.value) return
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.seedSampleData(
-                userId = currentUserId,
-                ownerDisplayName = memberDisplayName,
-                onlyIfEmpty = false
-            )
-            _isSaving.value = false
+            val res = try {
+                repository.seedSampleData(
+                    userId = currentUserId,
+                    ownerDisplayName = memberDisplayName,
+                    onlyIfEmpty = false
+                )
+            } finally {
+                _isSaving.value = false
+            }
             res.onSuccess {
                 appPrefs.edit().putBoolean(seedKey, true).apply()
-                _statusBanner.value = "Data contoh berhasil dimuat. Anda bisa edit atau hapus kapan saja."
+                postToast("Data contoh dimuat ke HP.")
             }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "Gagal memuat data contoh."
+                val msg = friendlyFirestoreErrorMessage(err, "Gagal memuat data contoh.")
+                postToast("Belum tersimpan: $msg", isLong = true)
             }
         }
     }
 
     fun deleteAllSampleData(onSuccess: () -> Unit = {}) {
+        if (_isSaving.value) return
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.deleteAllSampleData(currentUserId)
-            _isSaving.value = false
-            res.onSuccess { count ->
+            val res = try {
+                repository.deleteAllSampleData(currentUserId)
+            } finally {
+                _isSaving.value = false
+            }
+            res.onSuccess { writeResult ->
+                val count = writeResult.value
                 appPrefs.edit().putBoolean(seedKey, true).apply()
-                _statusBanner.value = if (count > 0) {
-                    "$count rekening contoh & riwayatnya berhasil dihapus."
+                val text = if (count > 0) {
+                    "$count rekening contoh dihapus di HP."
                 } else {
                     "Tidak ada data contoh tersisa."
                 }
+                postToast(text)
                 onSuccess()
             }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "Gagal menghapus data contoh."
+                val msg = friendlyFirestoreErrorMessage(err, "Gagal menghapus data contoh.")
+                postToast("Gagal menghapus: $msg", isLong = true)
             }
         }
     }
 
-    fun clearStatusBanner() {
-        _statusBanner.value = null
+    fun clearStatusToast() {
+        _statusToast.value = null
     }
 
     fun markWhatsNewSeen() {
@@ -395,12 +512,15 @@ class MainViewModel(
                 _configuredRepo.value = updateRepository.getConfiguredRepo()
             }
             _isCheckingUpdate.value = true
-            val result = updateRepository.checkLatestRelease(
-                currentVersionName = BuildConfig.VERSION_NAME,
-                overrideRepoSlug = _configuredRepo.value
-            )
-            _updateResult.value = result
-            _isCheckingUpdate.value = false
+            try {
+                val result = updateRepository.checkLatestRelease(
+                    currentVersionName = BuildConfig.VERSION_NAME,
+                    overrideRepoSlug = _configuredRepo.value
+                )
+                _updateResult.value = result
+            } finally {
+                _isCheckingUpdate.value = false
+            }
         }
     }
 
@@ -416,12 +536,21 @@ class MainViewModel(
     fun scanReceiptBitmap(bitmap: Bitmap) {
         viewModelScope.launch {
             _ocrState.value = OcrUiState.Scanning
-            val result = ocrRepository.extractFromReceipt(bitmap)
-            result.onSuccess { extracted ->
-                _ocrState.value = OcrUiState.Success(extracted)
-            }.onFailure { err ->
+            try {
+                val result = ocrRepository.extractFromReceipt(bitmap)
+                result.onSuccess { extracted ->
+                    _ocrState.value = OcrUiState.Success(extracted)
+                }.onFailure { err ->
+                    _ocrState.value = OcrUiState.Error(
+                        err.localizedMessage ?: "Gagal membaca struk. Anda tetap bisa mengisi form secara manual."
+                    )
+                }
+            } catch (e: CancellationException) {
+                _ocrState.value = OcrUiState.Idle
+                throw e
+            } catch (e: Exception) {
                 _ocrState.value = OcrUiState.Error(
-                    err.localizedMessage ?: "Gagal membaca struk. Anda tetap bisa mengisi form secara manual."
+                    e.localizedMessage ?: "Gagal membaca struk. Anda tetap bisa mengisi form secara manual."
                 )
             }
         }
@@ -436,24 +565,29 @@ class MainViewModel(
         initialBalance: Long,
         onSuccess: (String) -> Unit = {}
     ) {
+        if (_isSaving.value) return
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.addAccount(
-                userId = currentUserId,
-                name = name,
-                accountNumber = accountNumber,
-                ownerName = ownerName,
-                address = address,
-                themeColor = themeColor,
-                initialBalance = initialBalance
-            )
-            _isSaving.value = false
-            res.onSuccess { newId ->
+            val res = try {
+                repository.addAccount(
+                    userId = currentUserId,
+                    name = name,
+                    accountNumber = accountNumber,
+                    ownerName = ownerName,
+                    address = address,
+                    themeColor = themeColor,
+                    initialBalance = initialBalance
+                )
+            } finally {
+                _isSaving.value = false
+            }
+            res.onSuccess { writeResult ->
                 appPrefs.edit().putBoolean(seedKey, true).apply()
-                _statusBanner.value = "Rekening \"$name\" berhasil ditambahkan."
-                onSuccess(newId)
+                postToast("Rekening \"$name\" tersimpan di HP.")
+                onSuccess(writeResult.value)
             }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "Gagal menambah rekening."
+                val msg = friendlyFirestoreErrorMessage(err, "Gagal menambah rekening.")
+                postToast("Belum tersimpan: $msg", isLong = true)
             }
         }
     }
@@ -467,25 +601,30 @@ class MainViewModel(
         themeColor: CooperativeThemeColor,
         onSuccess: () -> Unit = {}
     ) {
+        if (_isSaving.value) return
         val currentTxs = (transactionsState.value as? UiState.Success)?.data.orEmpty()
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.updateAccount(
-                userId = currentUserId,
-                accountId = accountId,
-                name = name,
-                accountNumber = accountNumber,
-                ownerName = ownerName,
-                address = address,
-                themeColor = themeColor,
-                existingTransactions = currentTxs
-            )
-            _isSaving.value = false
-            res.onSuccess {
-                _statusBanner.value = "Data rekening berhasil diperbarui."
+            val res = try {
+                repository.updateAccount(
+                    userId = currentUserId,
+                    accountId = accountId,
+                    name = name,
+                    accountNumber = accountNumber,
+                    ownerName = ownerName,
+                    address = address,
+                    themeColor = themeColor,
+                    existingTransactions = currentTxs
+                )
+            } finally {
+                _isSaving.value = false
+            }
+            res.onSuccess { writeResult ->
+                postToast("Perubahan rekening tersimpan di HP.")
                 onSuccess()
             }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "Gagal memperbarui rekening."
+                val msg = friendlyFirestoreErrorMessage(err, "Gagal memperbarui rekening.")
+                postToast("Belum tersimpan: $msg", isLong = true)
             }
         }
     }
@@ -494,19 +633,29 @@ class MainViewModel(
         account: CooperativeAccount,
         onSuccess: () -> Unit = {}
     ) {
+        if (_isSaving.value) return
+        val knownTxIds = (transactionsState.value as? UiState.Success)?.data
+            .orEmpty()
+            .filter { it.cooperativeId == account.id }
+            .map { it.id }
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.deleteAccountAndTransactions(
-                userId = currentUserId,
-                accountId = account.id
-            )
-            _isSaving.value = false
-            res.onSuccess {
+            val res = try {
+                repository.deleteAccountAndTransactions(
+                    userId = currentUserId,
+                    accountId = account.id,
+                    knownTransactionIds = knownTxIds
+                )
+            } finally {
+                _isSaving.value = false
+            }
+            res.onSuccess { writeResult ->
                 appPrefs.edit().putBoolean(seedKey, true).apply()
-                _statusBanner.value = "Rekening \"${account.name}\" berhasil dihapus."
+                postToast("Rekening \"${account.name}\" dihapus di HP.")
                 onSuccess()
             }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "Gagal menghapus rekening."
+                val msg = friendlyFirestoreErrorMessage(err, "Gagal menghapus rekening.")
+                postToast("Gagal menghapus: $msg", isLong = true)
             }
         }
     }
@@ -524,31 +673,42 @@ class MainViewModel(
         ocrSummary: String? = null,
         onSuccess: () -> Unit = {}
     ) {
+        if (_isSaving.value) return
         val accountTxs = (transactionsState.value as? UiState.Success)?.data
             .orEmpty()
             .filter { it.cooperativeId == account.id }
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.recordTransaction(
-                userId = currentUserId,
-                account = account,
-                existingAccountTransactions = accountTxs,
-                transactionDateEpochMs = transactionDateEpochMs,
-                sandiCode = sandiCode,
-                description = description,
-                savingsType = savingsType,
-                direction = direction,
-                amount = amount,
-                source = source,
-                receiptImageLocalUri = receiptImageLocalUri,
-                ocrSummary = ocrSummary
-            )
-            _isSaving.value = false
-            res.onSuccess {
-                _statusBanner.value = "Catatan berhasil disimpan ke ${account.name}."
+            val res = try {
+                repository.recordTransaction(
+                    userId = currentUserId,
+                    account = account,
+                    existingAccountTransactions = accountTxs,
+                    transactionDateEpochMs = transactionDateEpochMs,
+                    sandiCode = sandiCode,
+                    description = description,
+                    savingsType = savingsType,
+                    direction = direction,
+                    amount = amount,
+                    source = source,
+                    receiptImageLocalUri = receiptImageLocalUri,
+                    ocrSummary = ocrSummary
+                )
+            } finally {
+                _isSaving.value = false
+            }
+            res.onSuccess { writeResult ->
+                postToast(
+                    if (writeResult.queuedWhileOffline) {
+                        "Tersimpan di HP (${account.name})."
+                    } else {
+                        "Tersimpan ke ${account.name}."
+                    }
+                )
                 onSuccess()
             }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "Gagal menyimpan catatan."
+                val msg = friendlyFirestoreErrorMessage(err, "Gagal menyimpan catatan.")
+                postToast("Belum tersimpan: $msg", isLong = true)
             }
         }
     }
@@ -563,28 +723,33 @@ class MainViewModel(
         newSandiCode: String = newDirection.defaultSandi,
         onSuccess: () -> Unit = {}
     ) {
+        if (_isSaving.value) return
         val accountTxs = (transactionsState.value as? UiState.Success)?.data
             .orEmpty()
             .filter { it.cooperativeId == account.id }
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.updateTransaction(
-                userId = currentUserId,
-                account = account,
-                existingAccountTransactions = accountTxs,
-                originalTransaction = originalTransaction,
-                newDateEpochMs = newDateEpochMs,
-                newDirection = newDirection,
-                newAmount = newAmount,
-                newDescription = newDescription,
-                newSandiCode = newSandiCode
-            )
-            _isSaving.value = false
-            res.onSuccess {
-                _statusBanner.value = "Transaksi berhasil diperbarui & saldo dihitung ulang."
+            val res = try {
+                repository.updateTransaction(
+                    userId = currentUserId,
+                    account = account,
+                    existingAccountTransactions = accountTxs,
+                    originalTransaction = originalTransaction,
+                    newDateEpochMs = newDateEpochMs,
+                    newDirection = newDirection,
+                    newAmount = newAmount,
+                    newDescription = newDescription,
+                    newSandiCode = newSandiCode
+                )
+            } finally {
+                _isSaving.value = false
+            }
+            res.onSuccess { writeResult ->
+                postToast("Transaksi tersimpan & saldo diperbarui.")
                 onSuccess()
             }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "Gagal memperbarui transaksi."
+                val msg = friendlyFirestoreErrorMessage(err, "Gagal memperbarui transaksi.")
+                postToast("Belum tersimpan: $msg", isLong = true)
             }
         }
     }
@@ -594,14 +759,12 @@ class MainViewModel(
             val nextVerified = !transaction.verified
             repository.toggleTransactionVerified(currentUserId, transaction.id, nextVerified)
                 .onSuccess {
-                    _statusBanner.value = if (nextVerified) {
-                        "Mutasi ditandai sudah cocok dengan buku fisik."
-                    } else {
-                        "Tanda cocok mutasi dibatalkan."
-                    }
+                    val label = if (nextVerified) "Ditandai cocok dengan buku fisik." else "Tanda cocok dibatalkan."
+                    postToast(label)
                 }
                 .onFailure { err ->
-                    _statusBanner.value = err.localizedMessage ?: "Gagal mengubah status centang."
+                    val msg = friendlyFirestoreErrorMessage(err, "Gagal mengubah status centang.")
+                    postToast("Belum tersimpan: $msg", isLong = true)
                 }
         }
     }
@@ -611,23 +774,28 @@ class MainViewModel(
         transaction: SavingsTransaction,
         onSuccess: () -> Unit = {}
     ) {
+        if (_isSaving.value) return
         val accountTxs = (transactionsState.value as? UiState.Success)?.data
             .orEmpty()
             .filter { it.cooperativeId == account.id }
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.deleteTransactionAndAdjustBalance(
-                userId = currentUserId,
-                account = account,
-                existingAccountTransactions = accountTxs,
-                transaction = transaction
-            )
-            _isSaving.value = false
-            res.onSuccess {
-                _statusBanner.value = "Transaksi dihapus & saldo disesuaikan."
+            val res = try {
+                repository.deleteTransactionAndAdjustBalance(
+                    userId = currentUserId,
+                    account = account,
+                    existingAccountTransactions = accountTxs,
+                    transaction = transaction
+                )
+            } finally {
+                _isSaving.value = false
+            }
+            res.onSuccess { writeResult ->
+                postToast("Transaksi dihapus & saldo disesuaikan.")
                 onSuccess()
             }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "Gagal menghapus transaksi."
+                val msg = friendlyFirestoreErrorMessage(err, "Gagal menghapus transaksi.")
+                postToast("Gagal menghapus: $msg", isLong = true)
             }
         }
     }

@@ -7,9 +7,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.media.ExifInterface
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,13 +41,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -90,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.example.data.CooperativeAccount
+import com.example.data.ReceiptTextParser
 import com.example.data.SavingsType
 import com.example.data.TransactionDirection
 import com.example.data.TransactionSource
@@ -138,7 +145,8 @@ fun ScanReceiptScreen(
         amount: Long,
         source: TransactionSource,
         receiptImageLocalUri: String?,
-        ocrSummary: String?
+        ocrSummary: String?,
+        onSaved: () -> Unit
     ) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -167,6 +175,8 @@ fun ScanReceiptScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var descriptionStr by remember { mutableStateOf("") }
     var ocrSummaryNote by remember { mutableStateOf<String?>(null) }
+    var printedBalanceOnReceipt by remember { mutableStateOf<Long?>(null) }
+    var showRawOcrText by remember { mutableStateOf(false) }
     var formError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(preselectedAccountId) {
@@ -175,18 +185,22 @@ fun ScanReceiptScreen(
         }
     }
 
-    // Auto-fill form when AI OCR completes
+    // Auto-fill form when offline ML Kit OCR completes
     LaunchedEffect(ocrState) {
         if (ocrState is OcrUiState.Success) {
             val extracted = ocrState.data
-            if (preselectedAccountId.isNullOrBlank() && extracted.cooperativeName.isNotBlank() && cooperatives.isNotEmpty()) {
-                val matched = cooperatives.firstOrNull { acc ->
-                    acc.name.contains(extracted.cooperativeName, ignoreCase = true) ||
-                        extracted.cooperativeName.contains(acc.name, ignoreCase = true) ||
-                        extracted.cooperativeName.split(" ").any { word ->
-                            word.length >= 4 && acc.name.contains(word, ignoreCase = true)
-                        }
+            // Rotate preview upright automatically if scanner detected a sideways receipt
+            if (extracted.appliedRotationDegrees != 0) {
+                val current = receiptBitmap
+                if (current != null) {
+                    val rotated = withContext(Dispatchers.Default) {
+                        rotatePreviewBitmap(current, extracted.appliedRotationDegrees)
+                    }
+                    receiptBitmap = rotated
                 }
+            }
+            if (preselectedAccountId.isNullOrBlank() && cooperatives.isNotEmpty()) {
+                val matched = ReceiptTextParser.matchAccount(extracted, cooperatives)
                 if (matched != null) selectedAccountId = matched.id
             }
             direction = extracted.direction
@@ -199,6 +213,7 @@ fun ScanReceiptScreen(
             if (extracted.description.isNotBlank()) {
                 descriptionStr = extracted.description
             }
+            printedBalanceOnReceipt = extracted.printedBalanceRupiah
             ocrSummaryNote = extracted.confidenceNote
         }
     }
@@ -306,7 +321,7 @@ fun ScanReceiptScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Baca slip bank / koperasi otomatis dengan AI atau input manual.",
+                        text = "Baca nota bank / koperasi 100% offline di HP atau input manual.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -320,7 +335,7 @@ fun ScanReceiptScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                     icon = { Icon(Icons.Filled.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 ) {
-                    Text("Scan Struk AI")
+                    Text("Scan Offline")
                 }
                 SegmentedButton(
                     selected = isManualMode,
@@ -346,19 +361,37 @@ fun ScanReceiptScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Ambil atau Pilih Foto Struk",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.OfflinePin,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Ambil atau Pilih Foto Nota",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Text(
+                                    text = "OCR Offline",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                         }
 
                         Row(
@@ -445,16 +478,45 @@ fun ScanReceiptScreen(
                         }
 
                         if (receiptBitmap != null) {
-                            Image(
-                                bitmap = receiptBitmap!!.asImageBitmap(),
-                                contentDescription = "Pratinjau foto struk",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(210.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Image(
+                                    bitmap = receiptBitmap!!.asImageBitmap(),
+                                    contentDescription = "Pratinjau foto struk",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(220.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    TextButton(
+                                        enabled = ocrState !is OcrUiState.Scanning,
+                                        onClick = {
+                                            val cur = receiptBitmap ?: return@TextButton
+                                            scope.launch {
+                                                val rotated = withContext(Dispatchers.Default) {
+                                                    rotatePreviewBitmap(cur, 90)
+                                                }
+                                                receiptBitmap = rotated
+                                                onScanBitmap(rotated)
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("rotate_rescan_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.RotateRight,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Putar 90° & Scan Ulang", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
                         }
 
                         when (ocrState) {
@@ -472,7 +534,7 @@ fun ScanReceiptScreen(
                                     ) {
                                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)
                                         Text(
-                                            text = "AI sedang membaca tanggal, bank/koperasi & nominal...",
+                                            text = "Membaca nota secara offline (deteksi rotasi otomatis & kontras)...",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
@@ -480,33 +542,99 @@ fun ScanReceiptScreen(
                                 }
                             }
                             is OcrUiState.Success -> {
+                                val ext = ocrState.data
                                 Surface(
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
+                                    Column(
                                         modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                        Column {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.CheckCircle,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                             Text(
-                                                text = "Struk Berhasil Dibaca!",
+                                                text = buildString {
+                                                    append("Nota Berhasil Dibaca (Offline)")
+                                                    if (ext.appliedRotationDegrees != 0) {
+                                                        append(" • Diputar ${ext.appliedRotationDegrees}°")
+                                                    }
+                                                },
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                                             )
-                                            Text(
-                                                text = ocrState.data.confidenceNote,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        }
+                                        if (ext.cooperativeName.isNotBlank()) {
+                                            OcrMetaLine(
+                                                label = "Instansi",
+                                                value = if (ext.branchName.isNotBlank()) {
+                                                    "${ext.cooperativeName} (${ext.branchName})"
+                                                } else ext.cooperativeName
                                             )
+                                        }
+                                        if (ext.accountNumber.isNotBlank()) {
+                                            OcrMetaLine(label = "No. Rek", value = ext.accountNumber)
+                                        }
+                                        if (ext.printedBalanceRupiah != null) {
+                                            OcrMetaLine(
+                                                label = "Saldo Struk",
+                                                value = formatRupiah(ext.printedBalanceRupiah)
+                                            )
+                                        }
+                                        if (ext.officerName.isNotBlank()) {
+                                            OcrMetaLine(label = "Petugas", value = ext.officerName)
+                                        }
+                                        if (ext.referenceId.isNotBlank()) {
+                                            OcrMetaLine(label = "TransID/Ref", value = ext.referenceId)
+                                        }
+                                        if (ext.amountRupiah <= 0L || !ext.dateMatchedOnReceipt) {
+                                            Text(
+                                                text = "Periksa kembali nominal/tanggal di bawah sebelum menyimpan.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                        if (ext.rawOcrText.isNotBlank()) {
+                                            TextButton(
+                                                onClick = { showRawOcrText = !showRawOcrText },
+                                                modifier = Modifier.testTag("toggle_raw_ocr_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (showRawOcrText) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = if (showRawOcrText) "Sembunyikan Teks OCR" else "Lihat Teks Mentah OCR",
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                            AnimatedVisibility(visible = showRawOcrText) {
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text(
+                                                        text = ext.rawOcrText,
+                                                        fontFamily = JetBrainsMonoFontFamily,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        modifier = Modifier.padding(10.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -728,23 +856,41 @@ fun ScanReceiptScreen(
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier.padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = "Estimasi Saldo Baru",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = formatRupiah(projected),
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = if (direction == TransactionDirection.KREDIT) kreditColor else debetColor
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Estimasi Saldo Baru",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = formatRupiah(projected),
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = if (direction == TransactionDirection.KREDIT) kreditColor else debetColor
+                                    )
+                                }
+                                val strukBal = printedBalanceOnReceipt
+                                if (strukBal != null) {
+                                    val diff = strukBal - projected
+                                    Text(
+                                        text = if (diff == 0L) {
+                                            "✓ Cocok persis dengan saldo di struk (${formatRupiah(strukBal)})"
+                                        } else {
+                                            "Saldo tercetak di struk: ${formatRupiah(strukBal)} (selisih ${formatRupiah(kotlin.math.abs(diff))})"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (diff == 0L) kreditColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -763,11 +909,18 @@ fun ScanReceiptScreen(
                             val acc = selectedAccount
                             if (acc == null) {
                                 formError = "Pilih rekening tujuan."
+                                Toast.makeText(context.applicationContext, "Belum tersimpan: pilih rekening tujuan.", Toast.LENGTH_SHORT).show()
                                 return@Button
                             }
                             val nominal = amountStr.toLongOrNull() ?: 0L
                             if (nominal <= 0L) {
                                 formError = "Masukkan nominal lebih dari Rp 0."
+                                Toast.makeText(context.applicationContext, "Belum tersimpan: masukkan nominal lebih dari Rp 0.", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+                            if (direction == TransactionDirection.DEBET && nominal > acc.totalBalance) {
+                                formError = "Saldo rekening tidak mencukupi untuk penarikan ini."
+                                Toast.makeText(context.applicationContext, "Belum tersimpan: saldo rekening tidak mencukupi.", Toast.LENGTH_SHORT).show()
                                 return@Button
                             }
                             formError = null
@@ -792,13 +945,16 @@ fun ScanReceiptScreen(
                                 txSource,
                                 receiptSavedUri,
                                 ocrSummaryNote
-                            )
-                            amountStr = ""
-                            descriptionStr = ""
-                            receiptBitmap = null
-                            receiptSavedUri = null
-                            ocrSummaryNote = null
-                            onResetOcr()
+                            ) {
+                                amountStr = ""
+                                descriptionStr = ""
+                                receiptBitmap = null
+                                receiptSavedUri = null
+                                ocrSummaryNote = null
+                                printedBalanceOnReceipt = null
+                                showRawOcrText = false
+                                onResetOcr()
+                            }
                         },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
@@ -828,18 +984,86 @@ fun ScanReceiptScreen(
     }
 }
 
+@Composable
+private fun OcrMetaLine(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = value,
+            fontFamily = JetBrainsMonoFontFamily,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+    }
+}
+
+private fun rotatePreviewBitmap(source: Bitmap, degrees: Int): Bitmap {
+    if (degrees % 360 == 0) return source
+    val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
+    return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+}
+
 private fun createTempReceiptUri(context: Context): Uri {
     val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
     val file = File(dir, "struk_${System.currentTimeMillis()}.jpg")
     return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 }
 
+private fun readExifRotationDegrees(context: Context, uri: Uri): Int {
+    return try {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            val exif = ExifInterface(stream)
+            when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                else -> 0
+            }
+        } ?: 0
+    } catch (_: Exception) {
+        0
+    }
+}
+
+private fun decodeSampledWithExif(context: Context, uri: Uri, maxDim: Int = 2200): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, bounds)
+    }
+    var sampleSize = 1
+    val longest = maxOf(bounds.outWidth, bounds.outHeight)
+    while (longest / sampleSize > maxDim * 2) {
+        sampleSize *= 2
+    }
+    val opts = BitmapFactory.Options().apply {
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, opts)
+    } ?: return null
+
+    val exifRot = readExifRotationDegrees(context, uri)
+    if (exifRot == 0) return raw
+    val rotated = rotatePreviewBitmap(raw, exifRot)
+    if (rotated !== raw) raw.recycle()
+    return rotated
+}
+
 private suspend fun decodeBitmapFromUri(context: Context, uri: Uri): Bitmap? =
     withContext(Dispatchers.IO) {
         try {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
-            }
+            decodeSampledWithExif(context, uri)
         } catch (_: Exception) {
             null
         }
@@ -848,13 +1072,11 @@ private suspend fun decodeBitmapFromUri(context: Context, uri: Uri): Bitmap? =
 private suspend fun loadAndCacheBitmapFromUri(context: Context, uri: Uri): Pair<Bitmap, Uri>? =
     withContext(Dispatchers.IO) {
         try {
-            val bmp = context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
-            } ?: return@withContext null
+            val bmp = decodeSampledWithExif(context, uri) ?: return@withContext null
             val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
             val outFile = File(dir, "picked_${System.currentTimeMillis()}.jpg")
             FileOutputStream(outFile).use { fos ->
-                bmp.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+                bmp.compress(Bitmap.CompressFormat.JPEG, 92, fos)
             }
             val savedUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
             bmp to savedUri
@@ -866,67 +1088,67 @@ private suspend fun loadAndCacheBitmapFromUri(context: Context, uri: Uri): Pair<
 private suspend fun generateSampleReceiptBitmap(context: Context): Pair<Bitmap, Uri> =
     withContext(Dispatchers.IO) {
         val width = 760
-        val height = 940
+        val height = 980
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        canvas.drawColor(AndroidColor.rgb(246, 250, 252))
-
-        val borderPaint = Paint().apply {
-            color = AndroidColor.rgb(15, 23, 42)
-            style = Paint.Style.STROKE
-            strokeWidth = 3f
-        }
-        canvas.drawRect(28f, 28f, width - 28f, height - 28f, borderPaint)
+        canvas.drawColor(AndroidColor.rgb(248, 249, 250))
 
         val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = AndroidColor.rgb(4, 120, 87)
-            textSize = 29f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            color = AndroidColor.rgb(20, 24, 30)
+            textSize = 27f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = AndroidColor.rgb(71, 85, 105)
-            textSize = 20f
+            color = AndroidColor.rgb(40, 46, 54)
+            textSize = 24f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = AndroidColor.rgb(15, 23, 42)
+            color = AndroidColor.rgb(20, 24, 30)
             textSize = 24f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
         }
         val boldBodyPaint = Paint(bodyPaint).apply {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            textSize = 28f
         }
 
         val cx = width / 2f
         val todayIso = formatIsoDate(System.currentTimeMillis())
-        canvas.drawText("KOPERASI ECO-TEMBAKAU TINGWE", cx, 102f, headPaint)
-        canvas.drawText("Jl. Raya Parakan No. 18, Temanggung", cx, 136f, subPaint)
-        canvas.drawText("SLIP SETORAN TABUNGAN", cx, 184f, subPaint)
-        canvas.drawLine(60f, 210f, width - 60f, 210f, borderPaint)
+        canvas.drawText("STRUK TRANSAKSI SETORAN", cx, 96f, headPaint)
+        canvas.drawText("BPR BKK Tasikmadu", cx, 134f, headPaint)
+        canvas.drawText("KC Jaten", cx, 170f, subPaint)
 
-        var y = 270f
-        val lines = listOf(
-            "Tanggal     : $todayIso",
-            "No. Rek     : 2024-01-00148",
-            "Jenis       : SETOR TUNAI (KREDIT)",
-            "Keterangan  : Setor Tabungan Mingguan",
-            "              Dari Hasil Penjualan"
+        var y = 245f
+        val rows = listOf(
+            "TransID  : 9111802031226021116" to false,
+            "Rekening : 02103004102" to false,
+            "Tanggal  : $todayIso 11:25:08" to false,
+            "Nama     : EKO FEBRI ARIANTO" to false,
+            "Jumlah   : Rp. 100.000" to true,
+            "Saldo    : Rp. 1.104.355" to false
         )
-        lines.forEach { line ->
-            canvas.drawText(line, 64f, y, bodyPaint)
-            y += 48f
+        rows.forEach { (line, isBold) ->
+            canvas.drawText(line, 64f, y, if (isBold) boldBodyPaint else bodyPaint)
+            y += 52f
         }
 
-        canvas.drawLine(60f, y + 12f, width - 60f, y + 12f, borderPaint)
-        y += 74f
-        canvas.drawText("TOTAL SETOR : Rp 350.000", 64f, y, boldBodyPaint)
-        y += 66f
-        canvas.drawText("Status      : BERHASIL / LUNAS", 64f, y, bodyPaint)
-        y += 88f
-        canvas.drawText("Teller      : Loket 02 - Rina", 64f, y, bodyPaint)
+        y += 30f
+        canvas.drawText("Struk ini merupakan bukti", 64f, y, bodyPaint)
+        y += 40f
+        canvas.drawText("transaksi yang sah.", 64f, y, bodyPaint)
+
+        y += 96f
+        canvas.drawText("Collector          Nasabah", 64f, y, bodyPaint)
+        y += 80f
+        canvas.drawText("BRAN0201           EKO FEBRI ARIANTO", 64f, y, bodyPaint)
+        y += 72f
+        canvas.drawText("Call Center (027)1495966", 64f, y, bodyPaint)
+        y += 70f
+        canvas.drawText("petugas : BRAN0201", 64f, y, bodyPaint)
+        y += 56f
+        canvas.drawText("--- Struk untuk nasabah ---", cx, y, subPaint)
 
         val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
         val file = File(dir, "contoh_struk_${System.currentTimeMillis()}.jpg")

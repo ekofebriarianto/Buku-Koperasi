@@ -712,7 +712,7 @@ fun TransactionDetailDialog(
                 )
 
                 if (!transaction.ocrSummary.isNullOrBlank()) {
-                    DetailRow(label = "Catatan AI", value = transaction.ocrSummary)
+                    DetailRow(label = "Ringkasan Scan", value = transaction.ocrSummary)
                 }
 
                 if (!transaction.receiptImageLocalUri.isNullOrBlank()) {

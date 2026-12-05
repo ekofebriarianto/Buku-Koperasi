@@ -1,129 +1,248 @@
 package com.example.data
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.util.Log
-import com.google.firebase.Firebase
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.Schema
-import com.google.firebase.ai.type.content
-import com.google.firebase.ai.type.generationConfig
+import com.google.android.gms.tasks.Task
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withTimeout
-import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
-data class ExtractedReceiptData(
-    val cooperativeName: String,
-    val transactionDateIso: String,
-    val direction: TransactionDirection,
-    val savingsType: SavingsType,
-    val amountRupiah: Long,
-    val sandiCode: String,
-    val description: String,
-    val confidenceNote: String
-)
-
+/**
+ * 100% offline, on-device receipt OCR using bundled Google ML Kit Text Recognition v2.
+ *
+ * Features for maximum accuracy on thermal bank & cooperative slips:
+ * 1. Auto-orientation detection across 0°, 90°, 270°, and 180° (fixes sideways camera photos).
+ * 2. Spatial horizontal row reconstruction from ML Kit line bounding boxes (fixes 2-column
+ *    thermal layouts where labels and values are split into separate text blocks).
+ * 3. Automatic high-contrast grayscale enhancement pass when faded thermal print or shadows
+ *    cause missing amount or date fields on the initial pass.
+ */
 class ReceiptOcrRepository {
 
-    private val receiptSchema = Schema.obj(
-        properties = mapOf(
-            "cooperativeName" to Schema.string(description = "Nama bank, koperasi, atau unit tempat transaksi pada struk"),
-            "transactionDateIso" to Schema.string(description = "Tanggal transaksi format YYYY-MM-DD, gunakan tanggal hari ini jika tidak terbaca"),
-            "direction" to Schema.enumeration(
-                values = listOf("KREDIT", "DEBET"),
-                description = "KREDIT jika setor/nabung/transfer masuk/bunga/SHU, DEBET jika tarik tunai/keluar"
-            ),
-            "savingsType" to Schema.enumeration(
-                values = listOf("SIMPANAN_POKOK", "SIMPANAN_WAJIB", "TABUNGAN_SUKARELA"),
-                description = "Gunakan TABUNGAN_SUKARELA secara default untuk tabungan umum"
-            ),
-            "amountRupiah" to Schema.integer(description = "Nominal uang dalam Rupiah bulat positif tanpa titik/koma"),
-            "sandiCode" to Schema.string(description = "Kode sandi singkat 3 huruf: STR (setor), TRK (tarik), TRF (transfer), SHU, atau BNG"),
-            "description" to Schema.string(description = "Ringkasan keterangan transaksi singkat dalam Bahasa Indonesia"),
-            "confidenceNote" to Schema.string(description = "Catatan singkat bagian mana yang terbaca atau perlu dicek ulang")
-        )
-    )
-
-    private val model by lazy {
-        val config = generationConfig {
-            responseMimeType = "application/json"
-            responseSchema = receiptSchema
-        }
-        Firebase.ai.generativeModel(
-            modelName = "gemini-3.8-flash",
-            generationConfig = config
-        )
+    private val recognizer by lazy {
+        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     }
 
     suspend fun extractFromReceipt(bitmap: Bitmap): Result<ExtractedReceiptData> {
-        return try {
-            val scaledBitmap = scaleBitmapForAi(bitmap, maxDim = 1280)
-            val promptText = """
-                Anda adalah asisten pencatat buku tabungan pribadi (bank & koperasi Indonesia).
-                Baca foto struk / slip setoran / bukti ATM / bukti transfer berikut secara teliti.
-                Ekstrak:
-                1. Nama bank atau koperasi tempat transaksi (contoh: Koperasi Tingwe, KSP Sejahtera, Bank BRI, BCA, Mandiri, BMT, dll).
-                2. Tanggal transaksi dalam format YYYY-MM-DD.
-                3. Arah transaksi: KREDIT (setor, setoran tunai, nabung, masuk, SHU, bunga) atau DEBET (tarik, tarik tunai, penarikan, keluar).
-                4. Jenis simpanan: gunakan TABUNGAN_SUKARELA untuk tabungan umum, atau SIMPANAN_POKOK/SIMPANAN_WAJIB jika tertulis jelas.
-                5. Nominal angka Rupiah bulat (tanpa Rp, titik, atau koma).
-                6. Kode sandi singkat 3 huruf (STR/TRK/TRF/SHU).
-                7. Keterangan singkat yang mudah dipahami penabung dan catatan kejelasan struk.
-            """.trimIndent()
+        return withContext(Dispatchers.Default) {
+            try {
+                val baseBitmap = scaleBitmapForOcr(bitmap, maxDim = MAX_OCR_DIMENSION)
 
-            val response = withTimeout(60_000L) {
-                model.generateContent(
-                    content {
-                        image(scaledBitmap)
-                        text(promptText)
+                // Pass 1: evaluate upright (0°), then rotate automatically if sideways/low-score.
+                val candidateAngles = listOf(0, 90, 270, 180)
+                var best: ExtractedReceiptData? = null
+
+                for (angle in candidateAngles) {
+                    val rotated = if (angle == 0) baseBitmap else rotateBitmap(baseBitmap, angle)
+                    val parsed = runOcrPass(
+                        bitmap = rotated,
+                        rotationDegrees = angle,
+                        enhanced = false
+                    )
+                    if (rotated !== baseBitmap) rotated.recycle()
+
+                    if (best == null || parsed.qualityScore > best.qualityScore) {
+                        best = parsed
                     }
+                    // Fast path: found amount + date + strong receipt structure -> stop rotating
+                    if (isHighConfidence(parsed)) {
+                        break
+                    }
+                }
+
+                var finalResult = best
+                    ?: return@withContext Result.failure(
+                        IllegalStateException("Teks pada foto struk tidak terbaca. Pastikan foto jelas dan tidak buram.")
+                    )
+
+                // Pass 2: if amount or date is still missing (e.g. faded thermal ribbon or heavy shadow),
+                // re-run the best orientation with grayscale high-contrast normalization.
+                if (finalResult.amountRupiah <= 0L || !finalResult.dateMatchedOnReceipt) {
+                    val bestAngle = finalResult.appliedRotationDegrees
+                    val oriented = if (bestAngle == 0) baseBitmap else rotateBitmap(baseBitmap, bestAngle)
+                    val enhancedBmp = enhanceThermalContrast(oriented)
+                    if (oriented !== baseBitmap) oriented.recycle()
+
+                    val enhancedParsed = runOcrPass(
+                        bitmap = enhancedBmp,
+                        rotationDegrees = bestAngle,
+                        enhanced = true
+                    )
+                    enhancedBmp.recycle()
+
+                    if (enhancedParsed.qualityScore > finalResult.qualityScore ||
+                        (finalResult.amountRupiah <= 0L && enhancedParsed.amountRupiah > 0L)
+                    ) {
+                        finalResult = mergeBetterFields(primary = enhancedParsed, secondary = finalResult)
+                    } else if (!finalResult.dateMatchedOnReceipt && enhancedParsed.dateMatchedOnReceipt) {
+                        finalResult = mergeBetterFields(primary = finalResult, secondary = enhancedParsed)
+                    }
+                }
+
+                if (baseBitmap !== bitmap) baseBitmap.recycle()
+
+                if (finalResult.rawOcrText.isBlank()) {
+                    return@withContext Result.failure(
+                        IllegalStateException("Tidak ada teks yang terdeteksi pada gambar. Coba foto lebih dekat dengan pencahayaan cukup.")
+                    )
+                }
+
+                Result.success(finalResult)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Offline OCR failed", e)
+                Result.failure(
+                    Exception(e.localizedMessage ?: "Gagal memindai struk secara offline.")
                 )
             }
-
-            val rawJson = response.text
-                ?: return Result.failure(IllegalStateException("AI tidak mengembalikan hasil baca struk."))
-
-            val json = JSONObject(rawJson)
-            val parsed = ExtractedReceiptData(
-                cooperativeName = json.optString("cooperativeName", "").trim(),
-                transactionDateIso = json.optString("transactionDateIso", "").trim(),
-                direction = TransactionDirection.safeFrom(json.optString("direction", "KREDIT")),
-                savingsType = SavingsType.safeFrom(json.optString("savingsType", "TABUNGAN_SUKARELA")),
-                amountRupiah = json.optLong("amountRupiah", 0L).coerceAtLeast(0L),
-                sandiCode = json.optString("sandiCode", "STR").trim().uppercase().take(12),
-                description = json.optString("description", "Setoran Tabungan").trim().take(160),
-                confidenceNote = json.optString("confidenceNote", "Struk berhasil dipindai.").trim().take(200)
-            )
-            Result.success(parsed)
-        } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Receipt OCR timed out", e)
-            Result.failure(Exception("Pemindaian struk melebihi batas waktu 60 detik. Silakan coba lagi."))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Receipt OCR failed", e)
-            Result.failure(e)
         }
     }
 
-    private fun scaleBitmapForAi(source: Bitmap, maxDim: Int): Bitmap {
+    private suspend fun runOcrPass(
+        bitmap: Bitmap,
+        rotationDegrees: Int,
+        enhanced: Boolean
+    ): ExtractedReceiptData {
+        val inputImage = InputImage.fromBitmap(bitmap, 0)
+        val visionText = recognizer.process(inputImage).awaitResult()
+        val boxes = extractBoxes(visionText)
+        val parsed = ReceiptTextParser.parseFromBoxes(
+            boxes = boxes,
+            rawFallbackText = visionText.text
+        )
+        return parsed.copy(
+            appliedRotationDegrees = rotationDegrees,
+            usedContrastEnhancement = enhanced
+        )
+    }
+
+    private fun extractBoxes(visionText: Text): List<OcrTextBox> {
+        val out = mutableListOf<OcrTextBox>()
+        for (block in visionText.textBlocks) {
+            for (line in block.lines) {
+                val rect = line.boundingBox
+                val text = line.text.trim()
+                if (rect != null && text.isNotBlank()) {
+                    out.add(
+                        OcrTextBox(
+                            text = text,
+                            left = rect.left,
+                            top = rect.top,
+                            right = rect.right,
+                            bottom = rect.bottom
+                        )
+                    )
+                }
+            }
+        }
+        return out
+    }
+
+    private fun isHighConfidence(data: ExtractedReceiptData): Boolean {
+        return data.amountRupiah > 0L &&
+            data.dateMatchedOnReceipt &&
+            (data.accountNumber.isNotBlank() || data.cooperativeName.isNotBlank()) &&
+            data.qualityScore >= 105
+    }
+
+    private fun mergeBetterFields(
+        primary: ExtractedReceiptData,
+        secondary: ExtractedReceiptData
+    ): ExtractedReceiptData {
+        return primary.copy(
+            cooperativeName = primary.cooperativeName.ifBlank { secondary.cooperativeName },
+            branchName = primary.branchName.ifBlank { secondary.branchName },
+            accountNumber = primary.accountNumber.ifBlank { secondary.accountNumber },
+            customerName = primary.customerName.ifBlank { secondary.customerName },
+            referenceId = primary.referenceId.ifBlank { secondary.referenceId },
+            officerName = primary.officerName.ifBlank { secondary.officerName },
+            transactionDateIso = if (primary.dateMatchedOnReceipt) primary.transactionDateIso else secondary.transactionDateIso,
+            dateMatchedOnReceipt = primary.dateMatchedOnReceipt || secondary.dateMatchedOnReceipt,
+            amountRupiah = if (primary.amountRupiah > 0L) primary.amountRupiah else secondary.amountRupiah,
+            printedBalanceRupiah = primary.printedBalanceRupiah ?: secondary.printedBalanceRupiah
+        )
+    }
+
+    private fun scaleBitmapForOcr(source: Bitmap, maxDim: Int): Bitmap {
         val width = source.width
         val height = source.height
-        if (width <= maxDim && height <= maxDim) return source
-        val ratio = width.toFloat() / height.toFloat()
-        val targetW: Int
-        val targetH: Int
-        if (width >= height) {
-            targetW = maxDim
-            targetH = (maxDim / ratio).toInt().coerceAtLeast(1)
+        val longest = maxOf(width, height)
+        if (longest in MIN_OCR_DIMENSION..maxDim) return source
+
+        val scale = if (longest > maxDim) {
+            maxDim.toFloat() / longest.toFloat()
         } else {
-            targetH = maxDim
-            targetW = (maxDim * ratio).toInt().coerceAtLeast(1)
+            // Gently upscale tiny screenshots/receipts so ML Kit reads small thermal dots accurately
+            (MIN_OCR_DIMENSION.toFloat() / longest.toFloat()).coerceAtMost(2.0f)
         }
+        val targetW = (width * scale).toInt().coerceAtLeast(1)
+        val targetH = (height * scale).toInt().coerceAtLeast(1)
         return Bitmap.createScaledBitmap(source, targetW, targetH, true)
     }
 
+    private fun rotateBitmap(source: Bitmap, degrees: Int): Bitmap {
+        val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+    }
+
+    /**
+     * Converts to high-contrast grayscale tuned for faded thermal printer receipts
+     * with uneven indoor lighting or shadows.
+     */
+    private fun enhanceThermalContrast(source: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+
+        val contrast = 1.65f
+        val brightness = -42f
+
+        val grayMatrix = ColorMatrix().apply { setSaturation(0f) }
+        val contrastMatrix = ColorMatrix(
+            floatArrayOf(
+                contrast, 0f, 0f, 0f, brightness,
+                0f, contrast, 0f, 0f, brightness,
+                0f, 0f, contrast, 0f, brightness,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        grayMatrix.postConcat(contrastMatrix)
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(grayMatrix)
+        }
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return out
+    }
+
+    private suspend fun <T> Task<T>.awaitResult(): T =
+        suspendCancellableCoroutine { cont ->
+            addOnSuccessListener { result ->
+                if (cont.isActive) cont.resume(result)
+            }
+            addOnFailureListener { err ->
+                if (cont.isActive) cont.resumeWithException(err)
+            }
+            addOnCanceledListener {
+                if (cont.isActive) cont.cancel()
+            }
+        }
+
     private companion object {
-        const val TAG = "ReceiptOcrRepo"
+        const val TAG = "OfflineReceiptOcr"
+        const val MAX_OCR_DIMENSION = 1800
+        const val MIN_OCR_DIMENSION = 900
     }
 }

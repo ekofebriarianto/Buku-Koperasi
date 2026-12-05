@@ -21,6 +21,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
@@ -66,6 +70,9 @@ import java.util.Locale
 fun BackupRestoreDialog(
     status: BackupStatusInfo?,
     isBusy: Boolean,
+    isCloudBusy: Boolean,
+    hasPendingCloudWrites: Boolean,
+    lastCloudSyncEpochMs: Long,
     pendingPreview: ParsedBackupData?,
     feedbackMessage: String?,
     onRefreshStatus: () -> Unit,
@@ -73,6 +80,8 @@ fun BackupRestoreDialog(
     onFolderPicked: (Uri) -> Unit,
     onResetFolder: () -> Unit,
     onBackupNow: () -> Unit,
+    onBackupToCloud: () -> Unit,
+    onRestoreFromCloud: () -> Unit,
     onPreviewLatestBackup: () -> Unit,
     onPreviewFileUri: (Uri) -> Unit,
     onCancelPreview: () -> Unit,
@@ -83,6 +92,7 @@ fun BackupRestoreDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var replaceExisting by remember { mutableStateOf(true) }
+    val anyBusy = isBusy || isCloudBusy
 
     LaunchedEffect(Unit) {
         onRefreshStatus()
@@ -105,7 +115,7 @@ fun BackupRestoreDialog(
     }
 
     AlertDialog(
-        onDismissRequest = { if (!isBusy) onDismiss() },
+        onDismissRequest = { if (!anyBusy) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         title = {
             Row(
@@ -119,12 +129,12 @@ fun BackupRestoreDialog(
                 )
                 Column {
                     Text(
-                        text = "Backup & Restore",
+                        text = "Backup & Sinkron",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Folder backups/BukuKoperasi (1 file ditimpa)",
+                        text = "Mode lokal otomatis • Cloud hanya saat diminta",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -142,13 +152,157 @@ fun BackupRestoreDialog(
                     RestorePreviewCard(
                         preview = pendingPreview,
                         replaceExisting = replaceExisting,
-                        isBusy = isBusy,
+                        isBusy = anyBusy,
                         onSelectMode = { replaceExisting = it },
                         onCancel = onCancelPreview,
                         onConfirm = { onConfirmRestore(replaceExisting) }
                     )
                 } else {
-                    // Location & Auto-Backup Card
+                    // On-demand Firebase Cloud Sync Card
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (hasPendingCloudWrites) {
+                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f)
+                            } else {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                            }
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = when {
+                                            hasPendingCloudWrites -> Icons.Filled.CloudOff
+                                            lastCloudSyncEpochMs > 0L -> Icons.Filled.CloudDone
+                                            else -> Icons.Filled.CloudOff
+                                        },
+                                        contentDescription = null,
+                                        tint = if (hasPendingCloudWrites) {
+                                            MaterialTheme.colorScheme.tertiary
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = "Cloud Firebase (Manual)",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = when {
+                                        hasPendingCloudWrites -> MaterialTheme.colorScheme.tertiaryContainer
+                                        lastCloudSyncEpochMs > 0L -> MaterialTheme.colorScheme.primaryContainer
+                                        else -> MaterialTheme.colorScheme.surfaceVariant
+                                    }
+                                ) {
+                                    Text(
+                                        text = when {
+                                            hasPendingCloudWrites -> "Belum backup"
+                                            lastCloudSyncEpochMs > 0L -> "Tersinkron"
+                                            else -> "Offline"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = when {
+                                            hasPendingCloudWrites -> MaterialTheme.colorScheme.onTertiaryContainer
+                                            lastCloudSyncEpochMs > 0L -> MaterialTheme.colorScheme.onPrimaryContainer
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "Koneksi Firebase dimatikan otomatis agar simpan instan & hemat kuota. Hanya aktif saat tombol di bawah ditekan.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Text(
+                                text = if (lastCloudSyncEpochMs > 0L) {
+                                    "Sinkron cloud terakhir: ${formatDateTimeId(lastCloudSyncEpochMs)}"
+                                } else {
+                                    "Belum pernah sinkron ke cloud dari HP ini."
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = onBackupToCloud,
+                                    enabled = !anyBusy,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .testTag("cloud_backup_button")
+                                ) {
+                                    if (isCloudBusy) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            strokeWidth = 2.dp
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Proses...", maxLines = 1)
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Filled.CloudUpload,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Backup Cloud", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = onRestoreFromCloud,
+                                    enabled = !anyBusy,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .testTag("cloud_restore_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CloudDownload,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Restore Cloud", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+
+                    // Local Location & Auto-Backup Card
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -166,12 +320,12 @@ fun BackupRestoreDialog(
                             ) {
                                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                     Text(
-                                        text = "Auto-Backup Otomatis",
+                                        text = "Auto-Backup Lokal (HP)",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Menimpa file backup lama setiap ada perubahan data agar tidak menumpuk.",
+                                        text = "Otomatis menimpa 1 file JSON di HP setiap ada perubahan data (100% offline).",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -179,7 +333,7 @@ fun BackupRestoreDialog(
                                 Switch(
                                     checked = status?.autoBackupEnabled ?: true,
                                     onCheckedChange = onToggleAutoBackup,
-                                    enabled = !isBusy,
+                                    enabled = !anyBusy,
                                     modifier = Modifier.testTag("auto_backup_switch")
                                 )
                             }
@@ -216,7 +370,7 @@ fun BackupRestoreDialog(
                             ) {
                                 OutlinedButton(
                                     onClick = { folderPickerLauncher.launch(null) },
-                                    enabled = !isBusy,
+                                    enabled = !anyBusy,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -230,7 +384,7 @@ fun BackupRestoreDialog(
                                 if (status?.hasCustomFolder == true) {
                                     TextButton(
                                         onClick = onResetFolder,
-                                        enabled = !isBusy,
+                                        enabled = !anyBusy,
                                         modifier = Modifier.height(44.dp)
                                     ) {
                                         Text("Default")
@@ -247,7 +401,7 @@ fun BackupRestoreDialog(
                     ) {
                         Button(
                             onClick = onBackupNow,
-                            enabled = !isBusy,
+                            enabled = !anyBusy,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -265,7 +419,7 @@ fun BackupRestoreDialog(
                             } else {
                                 Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Backup Sekarang", fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text("Backup Lokal", fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
 
@@ -294,7 +448,7 @@ fun BackupRestoreDialog(
                                         }
                                     }
                                 },
-                                enabled = !isBusy,
+                                enabled = !anyBusy,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .height(48.dp)
@@ -321,7 +475,7 @@ fun BackupRestoreDialog(
                     if (status?.backupFileExists == true) {
                         OutlinedButton(
                             onClick = onPreviewLatestBackup,
-                            enabled = !isBusy,
+                            enabled = !anyBusy,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -338,7 +492,7 @@ fun BackupRestoreDialog(
                         onClick = {
                             filePickerLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                         },
-                        enabled = !isBusy,
+                        enabled = !anyBusy,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -380,7 +534,7 @@ fun BackupRestoreDialog(
         },
         confirmButton = {
             if (pendingPreview == null) {
-                TextButton(onClick = onDismiss, enabled = !isBusy) {
+                TextButton(onClick = onDismiss, enabled = !anyBusy) {
                     Text("Tutup")
                 }
             }

@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -26,13 +27,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -58,6 +59,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.ComputedPassbookRow
 import com.example.data.CooperativeAccount
 import com.example.data.CooperativeThemeColor
@@ -388,151 +391,260 @@ fun PassbookScreen(
         )
     }
 
-    Box(
+    val listState = rememberLazyListState()
+    val isScrolled by remember {
+        derivedStateOf { listState.canScrollBackward }
+    }
+    val pinnedElevation by animateDpAsState(
+        targetValue = if (isScrolled) 4.dp else 0.dp,
+        label = "passbook_pinned_elevation"
+    )
+
+    val pinnedHeaderContent: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Compact Top bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("passbook_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Kembali ke daftar rekening",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Text(
+                        text = "Buku Tabungan",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { showEditAccountDialog = true },
+                        modifier = Modifier
+                            .size(38.dp)
+                            .testTag("passbook_edit_account_button")
+                    ) {
+                        Icon(
+                            Icons.Filled.Edit,
+                            contentDescription = "Edit rekening",
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { printPassbookPdf(context, activeAccount, accountTransactions) },
+                        modifier = Modifier
+                            .size(38.dp)
+                            .testTag("passbook_print_button")
+                    ) {
+                        Icon(
+                            Icons.Filled.Print,
+                            contentDescription = "Cetak PDF",
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = shareSummary,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .testTag("passbook_share_button")
+                    ) {
+                        Icon(
+                            Icons.Filled.Share,
+                            contentDescription = "Bagikan rekap",
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { showDeleteAccountDialog = true },
+                        modifier = Modifier
+                            .size(38.dp)
+                            .testTag("passbook_delete_account_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.DeleteOutline,
+                            contentDescription = "Hapus rekening",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+
+            // Compact Account Switcher Pills
+            if (cooperatives.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    cooperatives.forEach { acc ->
+                        val selected = acc.id == activeAccount.id
+                        Surface(
+                            onClick = { onSelectCoop(acc.id) },
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                            },
+                            border = BorderStroke(
+                                width = if (selected) 1.dp else 0.7.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+                            )
+                        ) {
+                            Text(
+                                text = acc.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Compact Account Cover Card
+            AccountCoverCard(
+                account = activeAccount,
+                balance = liveBalance,
+                totalKredit = totalKredit,
+                totalDebet = totalDebet,
+                txCount = computedRows.size,
+                hideBalances = hideBalances,
+                onToggleHideBalances = onToggleHideBalances,
+                onCopyNumber = copyNumber
+            )
+
+            // Compact Direct Input Actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { onScanForAccount(activeAccount.id) },
+                    shape = RoundedCornerShape(11.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .testTag("passbook_scan_struk_button")
+                ) {
+                    Icon(Icons.Filled.DocumentScanner, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Scan Struk",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+                FilledTonalButton(
+                    onClick = { showAddTxDialog = true },
+                    shape = RoundedCornerShape(11.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .testTag("passbook_manual_input_button")
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "Catat Manual",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .widthIn(max = 960.dp)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        val pinCoverCard = maxHeight >= 500.dp
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top bar
-            item(key = "top_bar") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+            if (pinCoverCard) {
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    shadowElevation = pinnedElevation,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("passbook_back_button")
+                        Box(
+                            modifier = Modifier
+                                .widthIn(max = 960.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 7.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Kembali ke daftar rekening"
-                            )
+                            pinnedHeaderContent()
                         }
-                        Text(
-                            text = "Buku Tabungan",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Row {
-                        IconButton(
-                            onClick = { showEditAccountDialog = true },
-                            modifier = Modifier.testTag("passbook_edit_account_button")
-                        ) {
-                            Icon(Icons.Filled.Edit, contentDescription = "Edit rekening")
-                        }
-                        IconButton(
-                            onClick = { printPassbookPdf(context, activeAccount, accountTransactions) },
-                            modifier = Modifier.testTag("passbook_print_button")
-                        ) {
-                            Icon(Icons.Filled.Print, contentDescription = "Cetak PDF")
-                        }
-                        IconButton(
-                            onClick = shareSummary,
-                            modifier = Modifier.testTag("passbook_share_button")
-                        ) {
-                            Icon(Icons.Filled.Share, contentDescription = "Bagikan rekap")
-                        }
-                        IconButton(
-                            onClick = { showDeleteAccountDialog = true },
-                            modifier = Modifier.testTag("passbook_delete_account_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.DeleteOutline,
-                                contentDescription = "Hapus rekening",
-                                tint = MaterialTheme.colorScheme.error
+                        if (isScrolled) {
+                            HorizontalDivider(
+                                thickness = 0.8.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                             )
                         }
                     }
                 }
             }
 
-            // Account Switcher Chips
-            if (cooperatives.size > 1) {
-                item(key = "account_switcher") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        cooperatives.forEach { acc ->
-                            FilterChip(
-                                selected = acc.id == activeAccount.id,
-                                onClick = { onSelectCoop(acc.id) },
-                                label = {
-                                    Text(
-                                        text = acc.name,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            )
-                        }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .widthIn(max = 960.dp)
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = if (pinCoverCard) 8.dp else 10.dp,
+                    bottom = 14.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!pinCoverCard) {
+                    item(key = "pinned_header_scrollable") {
+                        pinnedHeaderContent()
                     }
                 }
-            }
-
-            // Futuristic Account Cover Card
-            item(key = "account_cover") {
-                AccountCoverCard(
-                    account = activeAccount,
-                    balance = liveBalance,
-                    totalKredit = totalKredit,
-                    totalDebet = totalDebet,
-                    txCount = computedRows.size,
-                    hideBalances = hideBalances,
-                    onToggleHideBalances = onToggleHideBalances,
-                    onCopyNumber = copyNumber
-                )
-            }
-
-            // Direct Input Actions Inside Account Detail
-            item(key = "direct_input_actions") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = { onScanForAccount(activeAccount.id) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("passbook_scan_struk_button")
-                    ) {
-                        Icon(Icons.Filled.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Scan Struk (AI)", fontWeight = FontWeight.Bold)
-                    }
-                    FilledTonalButton(
-                        onClick = { showAddTxDialog = true },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("passbook_manual_input_button")
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Catat Manual", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
 
             // Compact Balance Chart for this Account
             if (accountTransactions.size >= 2) {
@@ -649,7 +761,7 @@ fun PassbookScreen(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "Gunakan tombol Scan Struk (AI) atau Catat Manual di atas.",
+                                        text = "Gunakan tombol Scan Struk atau Catat Manual di atas.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center
@@ -1016,7 +1128,8 @@ fun PassbookScreen(
                 }
             }
 
-            item(key = "bottom_space") { Spacer(modifier = Modifier.height(16.dp)) }
+                item(key = "bottom_space") { Spacer(modifier = Modifier.height(16.dp)) }
+            }
         }
     }
 }
@@ -1032,13 +1145,13 @@ private fun PassbookRowBadges(
     ) {
         if (tx.sourceEnum == TransactionSource.SCAN_STRUK) {
             Icon(
-                imageVector = Icons.Filled.AutoAwesome,
-                contentDescription = "Scan AI",
+                imageVector = Icons.Filled.DocumentScanner,
+                contentDescription = "Scan Struk",
                 tint = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.size(12.dp)
             )
             Text(
-                text = "AI",
+                text = "OCR",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.secondary
             )
@@ -1091,11 +1204,16 @@ private fun AccountCoverCard(
     onCopyNumber: () -> Unit
 ) {
     val glow = cooperativeAccentColor(account.themeColor, dark = true)
+    val metaDetails = remember(account.memberName, account.branchOrLocation) {
+        listOf(account.memberName.trim(), account.branchOrLocation.trim())
+            .filter { it.isNotEmpty() }
+            .joinToString(" • ")
+    }
 
     Surface(
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, glow.copy(alpha = 0.45f)),
-        shadowElevation = 6.dp,
+        shadowElevation = 4.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(
@@ -1106,41 +1224,45 @@ private fun AccountCoverCard(
             Canvas(modifier = Modifier.matchParentSize()) {
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(glow.copy(alpha = 0.25f), Color.Transparent),
-                        center = Offset(size.width * 0.9f, size.height * 0.12f),
-                        radius = size.width * 0.5f
+                        colors = listOf(glow.copy(alpha = 0.22f), Color.Transparent),
+                        center = Offset(size.width * 0.92f, size.height * 0.12f),
+                        radius = size.width * 0.45f
                     ),
-                    radius = size.width * 0.5f,
-                    center = Offset(size.width * 0.9f, size.height * 0.12f)
+                    radius = size.width * 0.45f,
+                    center = Offset(size.width * 0.92f, size.height * 0.12f)
                 )
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.08f),
-                    radius = size.width * 0.34f,
-                    center = Offset(size.width * 0.95f, size.height * 0.1f),
+                    color = Color.White.copy(alpha = 0.07f),
+                    radius = size.width * 0.30f,
+                    center = Offset(size.width * 0.96f, size.height * 0.08f),
                     style = Stroke(width = 1.dp.toPx())
                 )
             }
 
             Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
+                // Row 1: Account name + Contoh pill + account number + visibility toggle
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = account.name,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
-                                maxLines = 2,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
@@ -1151,132 +1273,157 @@ private fun AccountCoverCard(
                                 ) {
                                     Text(
                                         text = "Contoh",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                         color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                     )
                                 }
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(4.dp))
-
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onCopyNumber)
-                                .padding(vertical = 2.dp)
-                                .testTag("passbook_copy_account_number")
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Text(
-                                text = "No. Rek: ${account.memberNumber}",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White.copy(alpha = 0.9f)
-                            )
-                            Icon(
-                                imageVector = Icons.Filled.ContentCopy,
-                                contentDescription = "Salin nomor rekening",
-                                tint = glow,
-                                modifier = Modifier.size(14.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .clickable(onClick = onCopyNumber)
+                                    .padding(vertical = 1.dp)
+                                    .testTag("passbook_copy_account_number")
+                            ) {
+                                Text(
+                                    text = account.memberNumber,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    maxLines = 1
+                                )
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = "Salin nomor rekening",
+                                    tint = glow,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+
+                            if (metaDetails.isNotEmpty()) {
+                                Text(
+                                    text = "•",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.55f)
+                                )
+                                Icon(
+                                    imageVector = if (account.memberName.isNotBlank()) Icons.Filled.Person else Icons.Filled.LocationOn,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = metaDetails,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.80f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                            }
                         }
                     }
 
                     IconButton(
                         onClick = onToggleHideBalances,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
                             imageVector = if (hideBalances) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                             contentDescription = if (hideBalances) "Tampilkan saldo" else "Sembunyikan saldo",
-                            tint = Color.White
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (account.branchOrLocation.isNotBlank()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.LocationOn,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.72f),
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = account.branchOrLocation,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.8f),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    if (account.memberName.isNotBlank()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Person,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.72f),
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Atas nama: ${account.memberName}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.8f)
-                            )
-                        }
-                    }
-                }
-
-                Column {
-                    Text(
-                        text = "SALDO SAAT INI",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.72f)
-                    )
+                // Row 2: Compact Balance line
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         text = if (hideBalances) "Rp ••••••••" else formatRupiah(balance),
                         fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.displaySmall,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontSize = 21.sp,
+                            lineHeight = 25.sp
+                        ),
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "SALDO SAAT INI",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.4.sp
+                        ),
+                        color = Color.White.copy(alpha = 0.65f),
+                        maxLines = 1,
+                        modifier = Modifier.padding(bottom = 3.dp)
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Row 3: Unified compact stat strip (Nabung | Tarik | Transaksi)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.Black.copy(alpha = 0.24f),
+                    border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.16f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    CoverStatPill(
-                        label = "Nabung",
-                        value = if (hideBalances) "••••" else formatRupiah(totalKredit, false),
-                        color = AccentEmeraldGlow,
-                        modifier = Modifier.weight(1f)
-                    )
-                    CoverStatPill(
-                        label = "Tarik",
-                        value = if (hideBalances) "••••" else formatRupiah(totalDebet, false),
-                        color = DebetTerracottaDark,
-                        modifier = Modifier.weight(1f)
-                    )
-                    CoverStatPill(
-                        label = "Transaksi",
-                        value = "$txCount kali",
-                        color = Color.White,
-                        modifier = Modifier.weight(0.8f)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CoverStatItem(
+                            label = "Nabung",
+                            value = if (hideBalances) "••••" else formatRupiah(totalKredit, false),
+                            color = AccentEmeraldGlow,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 6.dp)
+                                .width(1.dp)
+                                .height(20.dp)
+                                .background(Color.White.copy(alpha = 0.16f))
+                        )
+                        CoverStatItem(
+                            label = "Tarik",
+                            value = if (hideBalances) "••••" else formatRupiah(totalDebet, false),
+                            color = DebetTerracottaDark,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 6.dp)
+                                .width(1.dp)
+                                .height(20.dp)
+                                .background(Color.White.copy(alpha = 0.16f))
+                        )
+                        CoverStatItem(
+                            label = "Mutasi",
+                            value = "$txCount kali",
+                            color = Color.White,
+                            align = Alignment.End,
+                            modifier = Modifier.weight(0.68f)
+                        )
+                    }
                 }
             }
         }
@@ -1284,34 +1431,31 @@ private fun AccountCoverCard(
 }
 
 @Composable
-private fun CoverStatPill(
+private fun CoverStatItem(
     label: String,
     value: String,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    align: Alignment.Horizontal = Alignment.Start
 ) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color.Black.copy(alpha = 0.24f),
-        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.16f)),
-        modifier = modifier
+    Column(
+        modifier = modifier,
+        horizontalAlignment = align
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.7f),
-                maxLines = 1
-            )
-            Text(
-                text = value,
-                fontFamily = JetBrainsMonoFontFamily,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = color,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, lineHeight = 11.sp),
+            color = Color.White.copy(alpha = 0.70f),
+            maxLines = 1
+        )
+        Text(
+            text = value,
+            fontFamily = JetBrainsMonoFontFamily,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 14.sp),
+            fontWeight = FontWeight.Bold,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
