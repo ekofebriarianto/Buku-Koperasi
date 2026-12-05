@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -152,6 +153,7 @@ fun DashboardScreen(
     availableUpdate: AppReleaseInfo?,
     hasUnseenWhatsNew: Boolean,
     onOpenUpdateDialog: () -> Unit,
+    onOpenBackupDialog: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -350,6 +352,17 @@ fun DashboardScreen(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onOpenBackupDialog,
+                            modifier = Modifier.testTag("header_backup_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Backup,
+                                contentDescription = "Backup & Restore",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
                         Surface(
                             onClick = onOpenUpdateDialog,
                             shape = RoundedCornerShape(999.dp),
@@ -386,6 +399,15 @@ fun DashboardScreen(
                                 expanded = menuExpanded,
                                 onDismissRequest = { menuExpanded = false }
                             ) {
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Filled.Backup, contentDescription = null) },
+                                    text = { Text("Backup & Restore") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onOpenBackupDialog()
+                                    },
+                                    modifier = Modifier.testTag("menu_backup_restore_item")
+                                )
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.Filled.Restore, contentDescription = null) },
                                     text = { Text("Muat Data Contoh") },
@@ -673,6 +695,19 @@ fun DashboardScreen(
                                         ) {
                                             Text("Muat Contoh")
                                         }
+                                    }
+                                    TextButton(
+                                        onClick = onOpenBackupDialog,
+                                        enabled = !isSaving,
+                                        modifier = Modifier.testTag("empty_restore_backup_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Backup,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Restore dari File Backup (.json)")
                                     }
                                 }
                             }

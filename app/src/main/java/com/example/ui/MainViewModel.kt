@@ -2,14 +2,18 @@ package com.example.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
+import com.example.data.BackupManager
+import com.example.data.BackupStatusInfo
 import com.example.data.CooperativeAccount
 import com.example.data.CooperativeThemeColor
 import com.example.data.ExtractedReceiptData
 import com.example.data.KoperasiRepository
+import com.example.data.ParsedBackupData
 import com.example.data.ReceiptOcrRepository
 import com.example.data.SavingsTransaction
 import com.example.data.SavingsType
@@ -19,11 +23,14 @@ import com.example.update.GitHubUpdateRepository
 import com.example.update.UpdateCheckResult
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -54,6 +61,9 @@ class MainViewModel(
         PREFS_NAME,
         Context.MODE_PRIVATE
     )
+    private val backupManager = BackupManager(appContext)
+    private var autoBackupJob: Job? = null
+    private var lastAutoBackupSignature: String? = null
 
     val cooperativesState: StateFlow<UiState<List<CooperativeAccount>>> =
         repository.observeCooperatives(currentUserId)
@@ -120,6 +130,18 @@ class MainViewModel(
     private val _skippedVersion = MutableStateFlow(updateRepository.getSkippedVersion())
     val skippedVersion: StateFlow<String> = _skippedVersion.asStateFlow()
 
+    private val _backupStatus = MutableStateFlow<BackupStatusInfo?>(null)
+    val backupStatus: StateFlow<BackupStatusInfo?> = _backupStatus.asStateFlow()
+
+    private val _isBackupBusy = MutableStateFlow(false)
+    val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
+
+    private val _pendingRestorePreview = MutableStateFlow<ParsedBackupData?>(null)
+    val pendingRestorePreview: StateFlow<ParsedBackupData?> = _pendingRestorePreview.asStateFlow()
+
+    private val _backupFeedback = MutableStateFlow<String?>(null)
+    val backupFeedback: StateFlow<String?> = _backupFeedback.asStateFlow()
+
     private val seedKey: String get() = "seed_handled_$currentUserId"
 
     init {
@@ -127,7 +149,177 @@ class MainViewModel(
         if (_configuredRepo.value.isNotBlank()) {
             checkForUpdates()
         }
+        refreshBackupStatus()
+        observeAutoBackup()
     }
+
+    private fun observeAutoBackup() {
+        viewModelScope.launch {
+            combine(cooperativesState, transactionsState) { coops, txs -> coops to txs }
+                .collect { (coops, txs) ->
+                    if (!backupManager.isAutoBackupEnabled()) return@collect
+                    val accList = (coops as? UiState.Success)?.data ?: return@collect
+                    val txList = (txs as? UiState.Success)?.data ?: return@collect
+                    if (accList.isEmpty() && txList.isEmpty()) return@collect
+
+                    val signature = buildDataSignature(accList, txList)
+                    if (signature == lastAutoBackupSignature) return@collect
+
+                    autoBackupJob?.cancel()
+                    autoBackupJob = launch {
+                        delay(AUTO_BACKUP_DEBOUNCE_MS)
+                        backupManager.writeBackupOverwriting(accList, txList)
+                            .onSuccess { status ->
+                                lastAutoBackupSignature = signature
+                                _backupStatus.value = status
+                            }
+                            .onFailure { err ->
+                                Log.w(TAG, "Auto-backup skipped: ${err.message}")
+                            }
+                    }
+                }
+        }
+    }
+
+    private fun buildDataSignature(
+        accounts: List<CooperativeAccount>,
+        transactions: List<SavingsTransaction>
+    ): String {
+        val accPart = accounts.sortedBy { it.id }.joinToString("|") {
+            "${it.id}:${it.name}:${it.memberNumber}:${it.branchOrLocation}:${it.memberName}:${it.themeColorKey}:${it.totalBalance}"
+        }
+        val txPart = transactions.sortedBy { it.id }.joinToString("|") {
+            "${it.id}:${it.cooperativeId}:${it.transactionDateEpochMs}:${it.direction}:${it.amount}:${it.description}:${it.verified}"
+        }
+        return "$accPart##$txPart".hashCode().toString() + "_${accounts.size}_${transactions.size}"
+    }
+
+    fun refreshBackupStatus() {
+        viewModelScope.launch {
+            _backupStatus.value = backupManager.getStatus()
+        }
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        backupManager.setAutoBackupEnabled(enabled)
+        refreshBackupStatus()
+        if (enabled) {
+            lastAutoBackupSignature = null
+            runManualBackup(silent = true)
+        }
+    }
+
+    fun onBackupFolderPicked(treeUri: Uri) {
+        viewModelScope.launch {
+            val ok = backupManager.saveCustomTreeUri(treeUri)
+            if (ok) {
+                _backupFeedback.value = "Folder backup disimpan. Menyalin backup terbaru..."
+                runManualBackup(silent = false)
+            } else {
+                _backupFeedback.value = "Gagal menyimpan izin folder. Coba pilih folder lain."
+            }
+        }
+    }
+
+    fun resetBackupFolderToDefault() {
+        backupManager.clearCustomTreeUri()
+        _backupFeedback.value = "Lokasi backup dikembalikan ke Documents/backups/BukuKoperasi."
+        refreshBackupStatus()
+    }
+
+    fun runManualBackup(silent: Boolean = false) {
+        val accList = (cooperativesState.value as? UiState.Success)?.data.orEmpty()
+        val txList = (transactionsState.value as? UiState.Success)?.data.orEmpty()
+        if (accList.isEmpty() && txList.isEmpty()) {
+            if (!silent) {
+                _backupFeedback.value = "Belum ada data rekening atau transaksi untuk di-backup."
+            }
+            return
+        }
+        viewModelScope.launch {
+            if (!silent) _isBackupBusy.value = true
+            backupManager.writeBackupOverwriting(accList, txList)
+                .onSuccess { status ->
+                    lastAutoBackupSignature = buildDataSignature(accList, txList)
+                    _backupStatus.value = status
+                    if (!silent) {
+                        _backupFeedback.value =
+                            "Backup berhasil disimpan (menimpa file lama): ${status.folderDisplayPath}/${status.fileName}"
+                    }
+                }
+                .onFailure { err ->
+                    if (!silent) {
+                        _backupFeedback.value = err.localizedMessage ?: "Gagal menyimpan file backup."
+                    }
+                }
+            if (!silent) _isBackupBusy.value = false
+        }
+    }
+
+    fun previewRestoreFromLatestFile() {
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            _backupFeedback.value = null
+            backupManager.readLatestBackup(memberDisplayName)
+                .onSuccess { parsed ->
+                    _pendingRestorePreview.value = parsed
+                }
+                .onFailure { err ->
+                    _backupFeedback.value = err.localizedMessage ?: "Gagal membaca file backup."
+                }
+            _isBackupBusy.value = false
+        }
+    }
+
+    fun previewRestoreFromUri(uri: Uri) {
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            _backupFeedback.value = null
+            backupManager.readBackupFromUri(uri, memberDisplayName)
+                .onSuccess { parsed ->
+                    _pendingRestorePreview.value = parsed
+                }
+                .onFailure { err ->
+                    _backupFeedback.value = err.localizedMessage ?: "File backup JSON tidak valid."
+                }
+            _isBackupBusy.value = false
+        }
+    }
+
+    fun clearRestorePreview() {
+        _pendingRestorePreview.value = null
+    }
+
+    fun clearBackupFeedback() {
+        _backupFeedback.value = null
+    }
+
+    fun confirmRestoreBackup(replaceExisting: Boolean, onDone: () -> Unit = {}) {
+        val parsed = _pendingRestorePreview.value ?: return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            _isSaving.value = true
+            val res = repository.restoreBackupData(
+                userId = currentUserId,
+                backup = parsed,
+                replaceExisting = replaceExisting
+            )
+            _isSaving.value = false
+            _isBackupBusy.value = false
+            res.onSuccess { (accCount, txCount) ->
+                appPrefs.edit().putBoolean(seedKey, true).apply()
+                _pendingRestorePreview.value = null
+                lastAutoBackupSignature = null
+                _backupFeedback.value = null
+                _statusBanner.value = "Restore berhasil: $accCount rekening & $txCount mutasi dipulihkan."
+                onDone()
+            }.onFailure { err ->
+                _backupFeedback.value = err.localizedMessage ?: "Gagal memulihkan data backup."
+            }
+        }
+    }
+
+    suspend fun getShareableBackupUri(): Uri? = backupManager.findLatestBackupUri()
 
     private fun seedInitialDataOnce() {
         if (appPrefs.getBoolean(seedKey, false)) return
@@ -445,5 +637,6 @@ class MainViewModel(
         const val PREFS_NAME = "buku_koperasi_user_prefs"
         const val KEY_HIDE_BALANCES = "hide_balances"
         const val STOP_TIMEOUT_MILLIS = 5000L
+        const val AUTO_BACKUP_DEBOUNCE_MS = 1800L
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -47,7 +47,6 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -160,7 +159,7 @@ fun PassbookScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf(PassbookFilter.ALL) }
-    var newestFirst by remember { mutableStateOf(false) } // Default: passbook chronological order
+    var newestFirst by remember { mutableStateOf(true) } // Default: tanggal terbaru di atas
     var showAddTxDialog by remember { mutableStateOf(false) }
     var editingTx by remember { mutableStateOf<SavingsTransaction?>(null) }
     var inspectingRow by remember { mutableStateOf<ComputedPassbookRow?>(null) }
@@ -576,7 +575,7 @@ fun PassbookScreen(
                             Icon(Icons.Filled.SwapVert, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (newestFirst) "Terbaru" else "Buku Asli",
+                                text = if (newestFirst) "Terbaru" else "Terlama",
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
@@ -599,80 +598,81 @@ fun PassbookScreen(
                 }
             }
 
-            // Passbook Table Header + Rows + Footer
+            // Passbook Table Header + Rows + Footer (tanpa scroll kanan-kiri)
             item(key = "passbook_table") {
-                val hScroll = rememberScrollState()
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Mutasi Buku Tabungan",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Ketuk baris untuk edit / hapus",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val isWideTable = maxWidth >= 560.dp
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                        if (visibleRows.isEmpty()) {
-                            Column(
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(28.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (computedRows.isEmpty()) {
-                                        "Belum ada catatan tabungan"
-                                    } else {
-                                        "Tidak ada mutasi yang cocok dengan filter"
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    text = "Mutasi Buku Tabungan",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Gunakan tombol Scan Struk (AI) atau Catat Manual di atas.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center
+                                    text = "Ketuk baris untuk edit",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        } else {
-                            Column(modifier = Modifier.horizontalScroll(hScroll)) {
-                                // Header row
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                            if (visibleRows.isEmpty()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(28.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = if (computedRows.isEmpty()) {
+                                            "Belum ada catatan tabungan"
+                                        } else {
+                                            "Tidak ada mutasi yang cocok dengan filter"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "Gunakan tombol Scan Struk (AI) atau Catat Manual di atas.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            } else if (isWideTable) {
+                                // Wide screen (tablet/foldable): 5 full weight columns, zero horizontal scroll
                                 Row(
                                     modifier = Modifier
+                                        .fillMaxWidth()
                                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    TableHeaderCell("TGL", 74.dp, TextAlign.Start)
-                                    TableHeaderCell("KETERANGAN", 172.dp, TextAlign.Start)
-                                    TableHeaderCell("DEBET", 98.dp, TextAlign.End)
-                                    TableHeaderCell("KREDIT", 98.dp, TextAlign.End)
-                                    TableHeaderCell("SALDO", 112.dp, TextAlign.End)
+                                    TableHeaderCell("TGL", TextAlign.Start, Modifier.weight(0.75f))
+                                    TableHeaderCell("KETERANGAN", TextAlign.Start, Modifier.weight(1.85f))
+                                    TableHeaderCell("DEBET", TextAlign.End, Modifier.weight(0.95f))
+                                    TableHeaderCell("KREDIT", TextAlign.End, Modifier.weight(0.95f))
+                                    TableHeaderCell("SALDO", TextAlign.End, Modifier.weight(1.05f))
                                 }
 
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
-                                // Ledger rows
                                 visibleRows.forEachIndexed { index, row ->
                                     val tx = row.transaction
                                     val isKredit = tx.directionEnum == TransactionDirection.KREDIT
@@ -684,23 +684,26 @@ fun PassbookScreen(
 
                                     Row(
                                         modifier = Modifier
+                                            .fillMaxWidth()
                                             .background(stripeBg)
                                             .clickable { inspectingRow = row }
-                                            .padding(horizontal = 12.dp, vertical = 11.dp)
+                                            .padding(horizontal = 14.dp, vertical = 11.dp)
                                             .testTag("passbook_row_${tx.id}"),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // TGL
                                         Text(
                                             text = formatPassbookDate(tx.transactionDateEpochMs),
                                             fontFamily = JetBrainsMonoFontFamily,
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.width(74.dp)
+                                            maxLines = 1,
+                                            modifier = Modifier.weight(0.75f)
                                         )
-
-                                        // KETERANGAN + subtle indicators
-                                        Column(modifier = Modifier.width(172.dp).padding(end = 8.dp)) {
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1.85f)
+                                                .padding(end = 8.dp)
+                                        ) {
                                             Text(
                                                 text = tx.description.ifBlank { tx.directionEnum.displayName },
                                                 style = MaterialTheme.typography.bodySmall,
@@ -709,42 +712,8 @@ fun PassbookScreen(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                if (tx.sourceEnum == TransactionSource.SCAN_STRUK) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.AutoAwesome,
-                                                        contentDescription = "Scan AI",
-                                                        tint = MaterialTheme.colorScheme.secondary,
-                                                        modifier = Modifier.size(11.dp)
-                                                    )
-                                                    Text(
-                                                        text = "AI",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.secondary
-                                                    )
-                                                }
-                                                if (tx.verified) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.CheckCircle,
-                                                        contentDescription = "Cocok",
-                                                        tint = kreditColor,
-                                                        modifier = Modifier.size(11.dp)
-                                                    )
-                                                }
-                                                if (tx.isSampleTransaction) {
-                                                    Text(
-                                                        text = "contoh",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
+                                            PassbookRowBadges(tx = tx, kreditColor = kreditColor)
                                         }
-
-                                        // DEBET
                                         Text(
                                             text = when {
                                                 isKredit -> "-"
@@ -756,10 +725,9 @@ fun PassbookScreen(
                                             fontWeight = if (!isKredit) FontWeight.Bold else FontWeight.Normal,
                                             color = if (!isKredit) debetColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                             textAlign = TextAlign.End,
-                                            modifier = Modifier.width(98.dp)
+                                            maxLines = 1,
+                                            modifier = Modifier.weight(0.95f)
                                         )
-
-                                        // KREDIT
                                         Text(
                                             text = when {
                                                 !isKredit -> "-"
@@ -771,10 +739,9 @@ fun PassbookScreen(
                                             fontWeight = if (isKredit) FontWeight.Bold else FontWeight.Normal,
                                             color = if (isKredit) kreditColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                             textAlign = TextAlign.End,
-                                            modifier = Modifier.width(98.dp)
+                                            maxLines = 1,
+                                            modifier = Modifier.weight(0.95f)
                                         )
-
-                                        // SALDO
                                         Text(
                                             text = if (hideBalances) "••••••" else formatRupiah(row.computedRunningBalance, includePrefix = false),
                                             fontFamily = JetBrainsMonoFontFamily,
@@ -782,7 +749,8 @@ fun PassbookScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             textAlign = TextAlign.End,
-                                            modifier = Modifier.width(112.dp)
+                                            maxLines = 1,
+                                            modifier = Modifier.weight(1.05f)
                                         )
                                     }
 
@@ -793,11 +761,11 @@ fun PassbookScreen(
 
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
-                                // Footer Total Row
                                 Row(
                                     modifier = Modifier
+                                        .fillMaxWidth()
                                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.4f else 0.55f))
-                                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                                        .padding(horizontal = 14.dp, vertical = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
@@ -805,7 +773,7 @@ fun PassbookScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.width(246.dp)
+                                        modifier = Modifier.weight(2.6f)
                                     )
                                     Text(
                                         text = if (hideBalances) "••••" else formatRupiah(filteredDebet, includePrefix = false),
@@ -814,7 +782,8 @@ fun PassbookScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = debetColor,
                                         textAlign = TextAlign.End,
-                                        modifier = Modifier.width(98.dp)
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(0.95f)
                                     )
                                     Text(
                                         text = if (hideBalances) "••••" else formatRupiah(filteredKredit, includePrefix = false),
@@ -823,7 +792,8 @@ fun PassbookScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = kreditColor,
                                         textAlign = TextAlign.End,
-                                        modifier = Modifier.width(98.dp)
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(0.95f)
                                     )
                                     Text(
                                         text = if (hideBalances) "••••••" else formatRupiah(liveBalance, includePrefix = false),
@@ -832,8 +802,213 @@ fun PassbookScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = MaterialTheme.colorScheme.primary,
                                         textAlign = TextAlign.End,
-                                        modifier = Modifier.width(112.dp)
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1.05f)
                                     )
+                                }
+                            } else {
+                                // Phone portrait: crisp fit-to-screen passbook table (ZERO horizontal scroll)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TableHeaderCell("TGL", TextAlign.Start, Modifier.weight(0.86f))
+                                    TableHeaderCell("DEBET / KREDIT", TextAlign.End, Modifier.weight(1.09f))
+                                    TableHeaderCell("SALDO", TextAlign.End, Modifier.weight(1.05f))
+                                }
+
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+                                visibleRows.forEachIndexed { index, row ->
+                                    val tx = row.transaction
+                                    val isKredit = tx.directionEnum == TransactionDirection.KREDIT
+                                    val amountColor = if (isKredit) kreditColor else debetColor
+                                    val stripeBg = if (index % 2 == 1) {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                    } else {
+                                        Color.Transparent
+                                    }
+
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(stripeBg)
+                                            .clickable { inspectingRow = row }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                                            .testTag("passbook_row_${tx.id}"),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            // Tanggal
+                                            Column(modifier = Modifier.weight(0.86f)) {
+                                                Text(
+                                                    text = formatPassbookDate(tx.transactionDateEpochMs),
+                                                    fontFamily = JetBrainsMonoFontFamily,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1
+                                                )
+                                            }
+
+                                            // Debet / Kredit (+ / -)
+                                            Column(
+                                                horizontalAlignment = Alignment.End,
+                                                modifier = Modifier
+                                                    .weight(1.09f)
+                                                    .padding(horizontal = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (hideBalances) {
+                                                        "••••"
+                                                    } else {
+                                                        (if (isKredit) "+" else "-") +
+                                                            formatRupiah(tx.amount, includePrefix = false)
+                                                    },
+                                                    fontFamily = JetBrainsMonoFontFamily,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = amountColor,
+                                                    textAlign = TextAlign.End,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = if (isKredit) "Kredit" else "Debet",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = amountColor.copy(alpha = 0.85f),
+                                                    maxLines = 1
+                                                )
+                                            }
+
+                                            // Saldo berjalan
+                                            Column(
+                                                horizontalAlignment = Alignment.End,
+                                                modifier = Modifier.weight(1.05f)
+                                            ) {
+                                                Text(
+                                                    text = if (hideBalances) {
+                                                        "••••••"
+                                                    } else {
+                                                        formatRupiah(row.computedRunningBalance, includePrefix = false)
+                                                    },
+                                                    fontFamily = JetBrainsMonoFontFamily,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    textAlign = TextAlign.End,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+
+                                        // Keterangan & indikator rapi di bawah tanpa terpotong
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = tx.description.ifBlank { tx.directionEnum.displayName },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(end = 8.dp)
+                                            )
+                                            PassbookRowBadges(tx = tx, kreditColor = kreditColor)
+                                        }
+                                    }
+
+                                    if (index < visibleRows.lastIndex) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                                    }
+                                }
+
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+                                // Compact Footer Total Row (fit-to-screen)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.4f else 0.55f))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "RINGKASAN (${visibleRows.size} MUTASI)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Total Debet",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = if (hideBalances) "••••" else formatRupiah(filteredDebet, includePrefix = false),
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = debetColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = "Total Kredit",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = if (hideBalances) "••••" else formatRupiah(filteredKredit, includePrefix = false),
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = kreditColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Column(
+                                            horizontalAlignment = Alignment.End,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = "Saldo Akhir",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = if (hideBalances) "••••••" else formatRupiah(liveBalance, includePrefix = false),
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -847,10 +1022,50 @@ fun PassbookScreen(
 }
 
 @Composable
+private fun PassbookRowBadges(
+    tx: SavingsTransaction,
+    kreditColor: Color
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (tx.sourceEnum == TransactionSource.SCAN_STRUK) {
+            Icon(
+                imageVector = Icons.Filled.AutoAwesome,
+                contentDescription = "Scan AI",
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(12.dp)
+            )
+            Text(
+                text = "AI",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+        }
+        if (tx.verified) {
+            Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = "Cocok",
+                tint = kreditColor,
+                modifier = Modifier.size(12.dp)
+            )
+        }
+        if (tx.isSampleTransaction) {
+            Text(
+                text = "contoh",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
 private fun TableHeaderCell(
     text: String,
-    width: androidx.compose.ui.unit.Dp,
-    align: TextAlign
+    align: TextAlign,
+    modifier: Modifier = Modifier
 ) {
     Text(
         text = text,
@@ -859,7 +1074,8 @@ private fun TableHeaderCell(
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = align,
-        modifier = Modifier.width(width)
+        maxLines = 1,
+        modifier = modifier
     )
 }
 

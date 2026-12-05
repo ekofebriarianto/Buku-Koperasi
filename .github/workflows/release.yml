@@ -163,6 +163,7 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           echo "Mengompilasi kode Kotlin dan resource Android..."
           gradle compileReleaseKotlin processReleaseResources --no-daemon --console=plain
@@ -173,6 +174,7 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           echo "Membangun dan menandatangani Release APK..."
           gradle assembleRelease --no-daemon --console=plain
@@ -183,12 +185,15 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           echo "Membangun dan menandatangani Release AAB (Play Store Bundle)..."
           gradle bundleRelease --no-daemon --console=plain
 
       - name: Build Debug APK fallback (when release keystore secrets are not set)
         if: (steps.check_release.outputs.exists == 'false' || github.event_name == 'workflow_dispatch') && steps.signing.outputs.has_release_key == 'false'
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           echo "Membangun Debug APK..."
           gradle assembleDebug --no-daemon --console=plain

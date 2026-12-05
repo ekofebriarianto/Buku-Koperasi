@@ -9,6 +9,17 @@ data class ChangelogRelease(
 object AppChangelog {
     val entries: List<ChangelogRelease> = listOf(
         ChangelogRelease(
+            versionName = "1.2.1",
+            releaseDate = "5 Des 2026",
+            highlights = listOf(
+                "Fitur Backup & Restore ke folder backups/BukuKoperasi (bisa pilih folder sendiri, bagikan file JSON, dan pratinjau mode Ganti Semua / Tambahkan).",
+                "Auto-backup otomatis menimpa 1 file (buku_koperasi_backup.json) setiap ada perubahan agar tidak menumpuk banyak file.",
+                "Dukungan restore file backup lama (kopera_backup.json) lengkap dengan perbaikan otomatis tanggal tidak valid dan saldo awal agar saldo akhir persis sesuai.",
+                "Tampilan tabel mutasi Buku Tabungan kini pas di layar tanpa scroll kanan-kiri dengan urutan tanggal terbaru di atas.",
+                "Auto-update in-app otomatis mengarah ke repo ekofebriarianto/Buku-Koperasi dengan popup pemberitahuan saat rilis baru tersedia."
+            )
+        ),
+        ChangelogRelease(
             versionName = "1.2.0",
             releaseDate = "5 Des 2026",
             highlights = listOf(

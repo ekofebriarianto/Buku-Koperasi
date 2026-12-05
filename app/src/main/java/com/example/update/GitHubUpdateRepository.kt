@@ -2,6 +2,7 @@ package com.example.update
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,7 +36,10 @@ class GitHubUpdateRepository(context: Context) {
     )
 
     fun getConfiguredRepo(): String {
-        return prefs.getString(KEY_GITHUB_REPO, "").orEmpty().trim()
+        val saved = prefs.getString(KEY_GITHUB_REPO, "").orEmpty().trim()
+        if (saved.isNotBlank()) return saved
+        return normalizeRepoSlug(BuildConfig.DEFAULT_GITHUB_REPO)
+            .ifBlank { DEFAULT_REPO_SLUG }
     }
 
     fun saveConfiguredRepo(repoSlug: String) {
@@ -83,7 +87,7 @@ class GitHubUpdateRepository(context: Context) {
                 val code = connection.responseCode
                 if (code == HttpURLConnection.HTTP_NOT_FOUND) {
                     return@withContext UpdateCheckResult.Error(
-                        "Repositori '$repo' belum memiliki rilis di GitHub (404)."
+                        "Rilis di '$repo' tidak ditemukan (404). Pastikan repo bersifat Public dan sudah punya GitHub Release."
                     )
                 }
                 if (code !in 200..299) {
@@ -146,6 +150,7 @@ class GitHubUpdateRepository(context: Context) {
     }
 
     companion object {
+        const val DEFAULT_REPO_SLUG = "ekofebriarianto/Buku-Koperasi"
         private const val PREFS_NAME = "buku_koperasi_update_prefs"
         private const val KEY_GITHUB_REPO = "github_repo_slug"
         private const val KEY_SKIPPED_VERSION = "skipped_version"

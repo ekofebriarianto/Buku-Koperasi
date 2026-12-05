@@ -757,4 +757,122 @@ class KoperasiRepository(
             Result.failure(e)
         }
     }
+
+    suspend fun restoreBackupData(
+        userId: String,
+        backup: ParsedBackupData,
+        replaceExisting: Boolean
+    ): Result<Pair<Int, Int>> {
+        val path = "users/$userId/cooperatives"
+        return try {
+            val uid = requireUserId(userId)
+            require(backup.accounts.isNotEmpty()) {
+                "File backup tidak memiliki data rekening."
+            }
+
+            if (replaceExisting) {
+                val existingTxs = txCol(uid).get().await()
+                existingTxs.documents.map { it.reference }.chunked(350).forEach { chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { batch.delete(it) }
+                    batch.commit().await()
+                }
+                val existingCoops = coopsCol(uid).get().await()
+                existingCoops.documents.map { it.reference }.chunked(350).forEach { chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { batch.delete(it) }
+                    batch.commit().await()
+                }
+            }
+
+            // If merging, generate fresh IDs so we never overwrite or hit update-rule key checks on existing docs
+            val accountIdRemap = mutableMapOf<String, String>()
+            val uniqueSuffix = UUID.randomUUID().toString().replace("-", "").take(6)
+
+            val accountsToWrite = backup.accounts.map { acc ->
+                val targetId = if (replaceExisting) {
+                    acc.id.take(120)
+                } else {
+                    "${acc.id.take(100)}_$uniqueSuffix"
+                }
+                accountIdRemap[acc.id] = targetId
+                acc.copy(id = targetId)
+            }
+
+            // 1. Write all cooperative accounts FIRST so `existsAfter` rules pass for all transaction batches
+            accountsToWrite.chunked(350).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { acc ->
+                    val cleanBalance = acc.totalBalance.coerceIn(0L, 10_000_000_000L)
+                    batch.set(
+                        coopsCol(uid).document(acc.id),
+                        mapOf(
+                            "userId" to uid,
+                            "name" to acc.name.trim().ifBlank { "Rekening" }.take(80),
+                            "memberNumber" to acc.memberNumber.trim().ifBlank { "-" }.take(40),
+                            "memberName" to acc.memberName.trim().ifBlank { "Pemilik Rekening" }.take(60),
+                            "branchOrLocation" to acc.branchOrLocation.trim().take(160),
+                            "themeColorKey" to acc.themeColor.name,
+                            "simpananPokok" to 0L,
+                            "simpananWajib" to 0L,
+                            "tabunganSukarela" to cleanBalance,
+                            "totalBalance" to cleanBalance,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                batch.commit().await()
+            }
+
+            // 2. Write transactions in chunks of 350 (well below Firestore's 500-op batch limit)
+            val validTxs = backup.transactions.mapIndexedNotNull { idx, tx ->
+                val targetCoopId = accountIdRemap[tx.cooperativeId] ?: return@mapIndexedNotNull null
+                val targetTxId = if (replaceExisting) {
+                    tx.id.take(120)
+                } else {
+                    "${tx.id.take(92)}_${uniqueSuffix}_$idx"
+                }
+                tx.copy(id = targetTxId, cooperativeId = targetCoopId)
+            }
+
+            validTxs.chunked(350).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { tx ->
+                    val safeDate = tx.transactionDateEpochMs.coerceAtLeast(1L)
+                    val safeAmount = tx.amount.coerceIn(1L, 10_000_000_000L)
+                    val safeRunning = tx.runningBalance.coerceIn(0L, 10_000_000_000L)
+                    val payload = buildMap<String, Any> {
+                        put("userId", uid)
+                        put("cooperativeId", tx.cooperativeId)
+                        put("cooperativeName", tx.cooperativeName.trim().ifBlank { "Rekening" }.take(80))
+                        put("transactionDateEpochMs", safeDate)
+                        put("dateLabel", tx.dateLabel.ifBlank { formatPassbookDate(safeDate) }.take(20))
+                        put("sandiCode", tx.sandiCode.trim().uppercase().ifBlank { tx.direction.defaultSandi }.take(12))
+                        put("description", tx.description.trim().ifBlank { tx.direction.displayName }.take(160))
+                        put("savingsType", tx.savingsType.name)
+                        put("direction", tx.direction.name)
+                        put("amount", safeAmount)
+                        put("runningBalance", safeRunning)
+                        put("verified", tx.verified)
+                        put("source", tx.source.name)
+                        if (!tx.ocrSummary.isNullOrBlank()) {
+                            put("ocrSummary", tx.ocrSummary.take(200))
+                        }
+                        put("createdAt", FieldValue.serverTimestamp())
+                        put("updatedAt", FieldValue.serverTimestamp())
+                    }
+                    batch.set(txCol(uid).document(tx.id), payload)
+                }
+                batch.commit().await()
+            }
+
+            Result.success(accountsToWrite.size to validTxs.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
 }

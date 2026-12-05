@@ -16,8 +16,15 @@ android {
     applicationId = "com.bukukoperasi.tingwe"
     minSdk = 24
     targetSdk = 36
-    versionCode = 5
-    versionName = "1.2.0"
+    versionCode = 6
+    versionName = "1.2.1"
+
+    val defaultGithubRepo = (System.getenv("GITHUB_REPOSITORY")
+      ?.takeIf { it.isNotBlank() } ?: "ekofebriarianto/Buku-Koperasi")
+      .trim()
+      .replace("\\", "")
+      .replace("\"", "")
+    buildConfigField("String", "DEFAULT_GITHUB_REPO", "\"$defaultGithubRepo\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

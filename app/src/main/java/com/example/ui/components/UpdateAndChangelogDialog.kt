@@ -102,7 +102,7 @@ fun UpdateAndChangelogDialog(
                     value = repoInput,
                     onValueChange = { repoInput = it },
                     label = { Text("owner/nama-repo") },
-                    placeholder = { Text("Contoh: rafaelaryanto/buku-koperasi") },
+                    placeholder = { Text("ekofebriarianto/Buku-Koperasi") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -138,8 +138,16 @@ fun UpdateAndChangelogDialog(
                         UpdateAvailableCard(
                             release = rel,
                             onDownloadClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rel.downloadUrl))
-                                context.startActivity(intent)
+                                runCatching {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rel.downloadUrl))
+                                    context.startActivity(intent)
+                                }.onFailure {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Tidak bisa membuka tautan unduhan APK.",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             },
                             onSkipClick = {
                                 onSkipVersion(rel.versionName)

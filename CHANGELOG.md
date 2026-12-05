@@ -2,6 +2,16 @@
 
 Semua perubahan penting pada aplikasi **Buku Koperasi** dicatat di file ini.
 
+## [1.2.1] - 2026-12-05
+### Baru (What's New)
+- **Backup & Restore JSON (`backups/BukuKoperasi`)**: Simpan dan pulihkan seluruh data rekening beserta riwayat mutasi lewat ikon Backup di header Beranda, menu titik tiga (`⋮`), atau tombol restore saat rekening kosong. Dilengkapi fitur pilih folder sendiri, bagikan file backup, serta pratinjau sebelum restore (*Ganti Semua* atau *Tambahkan*).
+- **Auto-Backup Menimpa 1 File**: Setiap perubahan data otomatis tersimpan ke 1 file yang sama (`buku_koperasi_backup.json`) agar penyimpanan rapi dan tidak menumpuk banyak file (tanpa izin penyimpanan luas).
+- **Kompatibel Restore Backup Lama (`kopera_backup.json`)**: Mendukung pemulihan langsung dari format backup aplikasi Kopera lama, lengkap dengan perbaikan otomatis tanggal tidak valid/negatif serta penambahan saldo awal agar saldo akhir setiap rekening tetap akurat.
+
+### Peningkatan & Perbaikan
+- **Buku Tabungan Tanpa Scroll Kanan-Kiri**: Tabel mutasi didesain ulang agar muat penuh satu layar di HP maupun tablet, dengan urutan default **tanggal terbaru di atas**.
+- **Auto-Update In-App Siap Pakai**: Repositori rilis **ekofebriarianto/Buku-Koperasi** kini tertanam otomatis sebagai default (baik build lokal maupun GitHub Actions), popup update muncul otomatis saat versi baru tersedia, dan pesan error/404 serta tombol unduh APK lebih aman.
+
 ## [1.2.0] - 2026-12-05
 ### Baru (What's New)
 - **Desain Futuristik & Fokus Tabungan Pribadi**: Tampilan baru bergaya neo-fintech (Obsidian Vault mode gelap & Frosted Titanium mode terang) dengan tipografi geometris *Plus Jakarta Sans* dan angka monospaced *JetBrains Mono*.

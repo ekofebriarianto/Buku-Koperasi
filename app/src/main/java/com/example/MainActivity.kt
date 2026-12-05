@@ -69,6 +69,7 @@ import com.example.data.TransactionSource
 import com.example.data.configureAppCheck
 import com.example.ui.MainViewModel
 import com.example.ui.UiState
+import com.example.ui.components.BackupRestoreDialog
 import com.example.ui.components.UpdateAndChangelogDialog
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DashboardScreen
@@ -179,6 +180,10 @@ private fun AuthenticatedKoperasiApp(
     val updateResult by viewModel.updateResult.collectAsStateWithLifecycle()
     val hasUnseenWhatsNew by viewModel.hasUnseenWhatsNew.collectAsStateWithLifecycle()
     val skippedVersion by viewModel.skippedVersion.collectAsStateWithLifecycle()
+    val backupStatus by viewModel.backupStatus.collectAsStateWithLifecycle()
+    val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
+    val pendingRestorePreview by viewModel.pendingRestorePreview.collectAsStateWithLifecycle()
+    val backupFeedback by viewModel.backupFeedback.collectAsStateWithLifecycle()
 
     var activeTab by remember { mutableStateOf(AppTab.DASHBOARD) }
     var selectedAccountId by remember { mutableStateOf<String?>(null) }
@@ -186,10 +191,20 @@ private fun AuthenticatedKoperasiApp(
     var scanInitialManualMode by remember { mutableStateOf(false) }
     var scanOpenedFromPassbook by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showBackupDialog by remember { mutableStateOf(false) }
+    var autoPromptedVersion by remember { mutableStateOf<String?>(null) }
 
     val availableRelease = (updateResult as? UpdateCheckResult.UpdateAvailable)
         ?.release
         ?.takeIf { it.versionName != skippedVersion }
+
+    LaunchedEffect(availableRelease?.versionName) {
+        val newVersion = availableRelease?.versionName
+        if (newVersion != null && autoPromptedVersion != newVersion) {
+            autoPromptedVersion = newVersion
+            showUpdateDialog = true
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -389,6 +404,11 @@ private fun AuthenticatedKoperasiApp(
                                     viewModel.markWhatsNewSeen()
                                     showUpdateDialog = true
                                 },
+                                onOpenBackupDialog = {
+                                    viewModel.clearBackupFeedback()
+                                    viewModel.clearRestorePreview()
+                                    showBackupDialog = true
+                                },
                                 onSignOut = {
                                     signOutUser(credentialManager = credentialManager, scope = scope)
                                 }
@@ -510,6 +530,35 @@ private fun AuthenticatedKoperasiApp(
             onSaveAndCheck = { repoSlug -> viewModel.checkForUpdates(repoSlug) },
             onSkipVersion = viewModel::skipUpdateVersion,
             onDismiss = { showUpdateDialog = false }
+        )
+    }
+
+    if (showBackupDialog) {
+        BackupRestoreDialog(
+            status = backupStatus,
+            isBusy = isBackupBusy,
+            pendingPreview = pendingRestorePreview,
+            feedbackMessage = backupFeedback,
+            onRefreshStatus = viewModel::refreshBackupStatus,
+            onToggleAutoBackup = viewModel::setAutoBackupEnabled,
+            onFolderPicked = viewModel::onBackupFolderPicked,
+            onResetFolder = viewModel::resetBackupFolderToDefault,
+            onBackupNow = { viewModel.runManualBackup(silent = false) },
+            onPreviewLatestBackup = viewModel::previewRestoreFromLatestFile,
+            onPreviewFileUri = viewModel::previewRestoreFromUri,
+            onCancelPreview = viewModel::clearRestorePreview,
+            onConfirmRestore = { replaceExisting ->
+                viewModel.confirmRestoreBackup(replaceExisting = replaceExisting) {
+                    selectedAccountId = null
+                    showBackupDialog = false
+                }
+            },
+            onGetShareUri = viewModel::getShareableBackupUri,
+            onDismiss = {
+                viewModel.clearRestorePreview()
+                viewModel.clearBackupFeedback()
+                showBackupDialog = false
+            }
         )
     }
 }

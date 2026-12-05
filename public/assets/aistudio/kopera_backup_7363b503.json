@@ -1,0 +1,1173 @@
+{
+    "koperasis": [
+        {
+            "id": 4,
+            "name": "KSU Ja'far Medika Syari'ah",
+            "description": "Tasikmadu",
+            "accountNumber": "TMFH004084",
+            "ownerName": "Eko Febri Arianto",
+            "totalSavings": 601548.0,
+            "createdAt": 1782373805512
+        },
+        {
+            "id": 3,
+            "name": "BPR BKK Tasikmadu",
+            "description": "KC. Jaten",
+            "accountNumber": "0020203000412",
+            "ownerName": "Eko Febri Arianto",
+            "totalSavings": 953640.0,
+            "createdAt": 1782369673396
+        }
+    ],
+    "transactions": [
+        {
+            "id": 4,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "EKO FEBRI ARIANTO",
+            "date": 1782373842020,
+            "notes": "Scan Bukti"
+        },
+        {
+            "id": 5,
+            "koperasiId": 4,
+            "amount": 1550000.0,
+            "type": "WITHDRAWAL",
+            "date": 1782373926487
+        },
+        {
+            "id": 6,
+            "koperasiId": 3,
+            "amount": 1800000.0,
+            "type": "WITHDRAWAL",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1782543012481
+        },
+        {
+            "id": 7,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1782784866543
+        },
+        {
+            "id": 8,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "EKO FEBRI ARIANTO",
+            "date": 1782838800000,
+            "notes": "Scan Bukti - Rek: TMFHO04084 - Petugas: FAHMA HERRATY V"
+        },
+        {
+            "id": 11,
+            "koperasiId": 4,
+            "amount": 1403.0,
+            "type": "INTEREST",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1782907181573
+        },
+        {
+            "id": 13,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1782838800000
+        },
+        {
+            "id": 14,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1782925200000,
+            "notes": "tanpa struk"
+        },
+        {
+            "id": 15,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": -61913660832000,
+            "notes": "Scan Bukti - Petugas: BRANO202"
+        },
+        {
+            "id": 16,
+            "koperasiId": 3,
+            "amount": 1807.0,
+            "type": "INTEREST",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1782838800000
+        },
+        {
+            "id": 17,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "ADJUSTMENT",
+            "ownerName": "SYSTEM",
+            "date": 1782972647897,
+            "notes": "Manual Adjustment"
+        },
+        {
+            "id": 18,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1782925200000
+        },
+        {
+            "id": 19,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": -61882124832000,
+            "notes": "Scan Bukti - Petugas: BRANO202"
+        },
+        {
+            "id": 20,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1783357200000,
+            "notes": "Scan Bukti"
+        },
+        {
+            "id": 22,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1783530000000,
+            "notes": "Scan Bukti"
+        },
+        {
+            "id": 23,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": -61661200032000,
+            "notes": "Scan Bukti - Rek: 00202030004112 - Petugas: BRANO202"
+        },
+        {
+            "id": 24,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1783616400000,
+            "notes": "Scan Bukti"
+        },
+        {
+            "id": 25,
+            "koperasiId": 3,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1783443600000
+        },
+        {
+            "id": 26,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1783875600000,
+            "notes": "Scan Bukti"
+        },
+        {
+            "id": 27,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1783875600000,
+            "notes": "Scan Bukti - Petugas: BRANO202"
+        },
+        {
+            "id": 28,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1784048400000,
+            "notes": "Scan Bukti"
+        },
+        {
+            "id": 29,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1784048400000,
+            "notes": "Scan Bukti - Petugas: BRANO202"
+        },
+        {
+            "id": 30,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "EKO FEBRI ARIANTO",
+            "date": 1784134800000,
+            "notes": "Scan Bukti - Format A - Rek: 00202030004112 - Ref: 9111802160726022066"
+        },
+        {
+            "id": 31,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "EKO FEBRI ARIANTO",
+            "date": 1784221200000,
+            "notes": "Scan Bukti - Format B - Rek: TMFH004084 - Petugas: FAHMA HERRATY"
+        },
+        {
+            "id": 32,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1784480400000,
+            "notes": "Scan Bukti - Format B - Rek: TMFHO04084 - Petugas: M B T"
+        },
+        {
+            "id": 33,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1784653200000,
+            "notes": "Scan Bukti - Format B - Rek: TMFHO04084 - Petugas: FAHMA HERRATY V"
+        },
+        {
+            "id": 34,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1784653200000,
+            "notes": "Scan Bukti - Format A - Rek: petugas : BRANO202 - Petugas: Collector - Ref: 22/07/26 12:43:51"
+        },
+        {
+            "id": 35,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "EKO FEBRI ARIANTO",
+            "date": 1784480400000,
+            "notes": "Scan Bukti - Format A - Rek: 00202030004112 - Ref: Rekening : 00202030004112"
+        },
+        {
+            "id": 36,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "EKO FEBRI ARIANTO",
+            "date": 1784739600000,
+            "notes": "Scan Bukti - Format B - Rek: TMFH004084 - Petugas: FAHMA HERRATY V"
+        },
+        {
+            "id": 37,
+            "koperasiId": 3,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1784826000000,
+            "notes": "Scan Bukti - Format A - Rek: 00202O00412"
+        },
+        {
+            "id": 38,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "EKO FEBRI ARIANTO",
+            "date": 1785085200000,
+            "notes": "Scan Bukti - Format B - Rek: TMFHO04084 - Petugas: FAHMA HERRATY V"
+        },
+        {
+            "id": 39,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "EKO FEBRI ARIANTO",
+            "date": 1785085200000,
+            "notes": "Scan Bukti - Format A - Rek: 00202030004112 - Ref: 00202030004112"
+        },
+        {
+            "id": 40,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1785171600000,
+            "notes": "Scan Bukti - Format B - Rek: TMEHO04084 - Petugas: M B T"
+        },
+        {
+            "id": 41,
+            "koperasiId": 3,
+            "amount": 500000.0,
+            "type": "WITHDRAWAL",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1785171600000
+        },
+        {
+            "id": 42,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1785258000000
+        },
+        {
+            "id": 43,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1785344400000
+        },
+        {
+            "id": 44,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1785949200000
+        },
+        {
+            "id": 46,
+            "koperasiId": 4,
+            "amount": 300000.0,
+            "type": "WITHDRAWAL",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1786035600000
+        },
+        {
+            "id": 47,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1786294800000
+        },
+        {
+            "id": 48,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1786381200000
+        },
+        {
+            "id": 49,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1786467600000
+        },
+        {
+            "id": 50,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1786986000000
+        },
+        {
+            "id": 51,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1787072400000
+        },
+        {
+            "id": 52,
+            "koperasiId": 4,
+            "amount": 500000.0,
+            "type": "WITHDRAWAL",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1787158800000
+        },
+        {
+            "id": 53,
+            "koperasiId": 3,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1785690000000
+        },
+        {
+            "id": 54,
+            "koperasiId": 3,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1785776400000
+        },
+        {
+            "id": 55,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1785862800000
+        },
+        {
+            "id": 56,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1785949200000
+        },
+        {
+            "id": 57,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1786294800000
+        },
+        {
+            "id": 58,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1786381200000
+        },
+        {
+            "id": 59,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1786467600000
+        },
+        {
+            "id": 60,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1786640400000
+        },
+        {
+            "id": 61,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1787072400000
+        },
+        {
+            "id": 62,
+            "koperasiId": 3,
+            "amount": 343.0,
+            "type": "INTEREST",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1785517200000
+        },
+        {
+            "id": 63,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1787504400000
+        },
+        {
+            "id": 64,
+            "koperasiId": 3,
+            "amount": 500000.0,
+            "type": "WITHDRAWAL",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1787245200000
+        },
+        {
+            "id": 65,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1787504400000
+        },
+        {
+            "id": 66,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "EKO FEBRI ARIANTO",
+            "date": 1787677200000,
+            "notes": "Scan Bukti - Format B - Rek: TMFH004084 - Petugas: FAHMA HERRATY V"
+        },
+        {
+            "id": 67,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1788109200000
+        },
+        {
+            "id": 68,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1787763600000
+        },
+        {
+            "id": 69,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1788195600000
+        },
+        {
+            "id": 70,
+            "koperasiId": 4,
+            "amount": 155.0,
+            "type": "INTEREST",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1788195600000
+        },
+        {
+            "id": 71,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1788282000000
+        },
+        {
+            "id": 72,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1788282000000
+        },
+        {
+            "id": 73,
+            "koperasiId": 3,
+            "amount": 476.0,
+            "type": "INTEREST",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1788195600000
+        },
+        {
+            "id": 74,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1788368400000
+        },
+        {
+            "id": 75,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1788800400000
+        },
+        {
+            "id": 76,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1788800400000
+        },
+        {
+            "id": 77,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1788973200000
+        },
+        {
+            "id": 78,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1788973200000
+        },
+        {
+            "id": 79,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1789059600000
+        },
+        {
+            "id": 80,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1789059600000
+        },
+        {
+            "id": 81,
+            "koperasiId": 4,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1789405200000
+        },
+        {
+            "id": 83,
+            "koperasiId": 4,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1789491600000
+        },
+        {
+            "id": 84,
+            "koperasiId": 4,
+            "amount": 900000.0,
+            "type": "WITHDRAWAL",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1789578000000
+        },
+        {
+            "id": 85,
+            "koperasiId": 4,
+            "amount": 200000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1789923600000
+        },
+        {
+            "id": 86,
+            "koperasiId": 4,
+            "amount": 200000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1790010000000
+        },
+        {
+            "id": 87,
+            "koperasiId": 4,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1790096400000
+        },
+        {
+            "id": 88,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1790182800000
+        },
+        {
+            "id": 89,
+            "koperasiId": 4,
+            "amount": 300000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1791219600000
+        },
+        {
+            "id": 91,
+            "koperasiId": 4,
+            "amount": 93.0,
+            "type": "INTEREST",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1790787600000
+        },
+        {
+            "id": 92,
+            "koperasiId": 4,
+            "amount": 850000.0,
+            "type": "WITHDRAWAL",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1791306000000
+        },
+        {
+            "id": 93,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "EKO FEBRI ARIANTO",
+            "date": 1791478800000,
+            "notes": "Scan Bukti - Format A - Rek: 002.02.03.0004112 - Ref: 9111802091026021141"
+        },
+        {
+            "id": 94,
+            "koperasiId": 3,
+            "amount": 499.0,
+            "type": "INTEREST",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1790787600000
+        },
+        {
+            "id": 95,
+            "koperasiId": 3,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1791738000000
+        },
+        {
+            "id": 96,
+            "koperasiId": 4,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1791738000000
+        },
+        {
+            "id": 97,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1791824400000
+        },
+        {
+            "id": 98,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1791824400000
+        },
+        {
+            "id": 99,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1791948648179
+        },
+        {
+            "id": 100,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1791910800000
+        },
+        {
+            "id": 101,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1791997200000
+        },
+        {
+            "id": 102,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1792083600000
+        },
+        {
+            "id": 103,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1792342800000
+        },
+        {
+            "id": 105,
+            "koperasiId": 4,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1792429200000
+        },
+        {
+            "id": 106,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1792429200000
+        },
+        {
+            "id": 107,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1792515600000
+        },
+        {
+            "id": 108,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1792515600000
+        },
+        {
+            "id": 109,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1792602000000
+        },
+        {
+            "id": 110,
+            "koperasiId": 3,
+            "amount": 1050000.0,
+            "type": "WITHDRAWAL",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1792602000000
+        },
+        {
+            "id": 111,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1792947600000
+        },
+        {
+            "id": 112,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1792947600000
+        },
+        {
+            "id": 113,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793034000000
+        },
+        {
+            "id": 114,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793120400000
+        },
+        {
+            "id": 115,
+            "koperasiId": 3,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793206800000
+        },
+        {
+            "id": 116,
+            "koperasiId": 4,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793293200000
+        },
+        {
+            "id": 117,
+            "koperasiId": 3,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793293200000
+        },
+        {
+            "id": 118,
+            "koperasiId": 3,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793552400000
+        },
+        {
+            "id": 119,
+            "koperasiId": 3,
+            "amount": 515.0,
+            "type": "INTEREST",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793466000000
+        },
+        {
+            "id": 120,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793638800000
+        },
+        {
+            "id": 122,
+            "koperasiId": 4,
+            "amount": 103.0,
+            "type": "WITHDRAWAL",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793466000000,
+            "notes": "gatau.potongan apa..."
+        },
+        {
+            "id": 123,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793638800000
+        },
+        {
+            "id": 124,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793725200000
+        },
+        {
+            "id": 125,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793725200000
+        },
+        {
+            "id": 126,
+            "koperasiId": 3,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793811600000
+        },
+        {
+            "id": 127,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1793898000000
+        },
+        {
+            "id": 128,
+            "koperasiId": 4,
+            "amount": 750000.0,
+            "type": "WITHDRAWAL",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1794157200000
+        },
+        {
+            "id": 129,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1794157200000
+        },
+        {
+            "id": 130,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1794243600000
+        },
+        {
+            "id": 131,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "EKO FEBRI ARIANTO",
+            "date": 1794243600000,
+            "notes": "Scan Bukti - Format A - Rek: 02103004102 - Petugas: bKijh IRANSAKSI - Ref: transaksi yang sah."
+        },
+        {
+            "id": 132,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1794330000000
+        },
+        {
+            "id": 133,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1794330000000
+        },
+        {
+            "id": 134,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1794416400000
+        },
+        {
+            "id": 135,
+            "koperasiId": 4,
+            "amount": 100000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1794502800000
+        },
+        {
+            "id": 136,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1794762000000
+        },
+        {
+            "id": 137,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1794762000000
+        },
+        {
+            "id": 138,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1794848400000
+        },
+        {
+            "id": 139,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1794934800000
+        },
+        {
+            "id": 140,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1794934800000
+        },
+        {
+            "id": 141,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1794848400000
+        },
+        {
+            "id": 142,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1795021200000
+        },
+        {
+            "id": 143,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1795021200000
+        },
+        {
+            "id": 144,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1795107600000
+        },
+        {
+            "id": 145,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1795366800000
+        },
+        {
+            "id": 146,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1795366800000
+        },
+        {
+            "id": 148,
+            "koperasiId": 3,
+            "amount": 400000.0,
+            "type": "WITHDRAWAL",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1795453200000
+        },
+        {
+            "id": 149,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1795539600000
+        },
+        {
+            "id": 150,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1795539600000
+        },
+        {
+            "id": 151,
+            "koperasiId": 4,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1795626000000
+        },
+        {
+            "id": 152,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1795712400000
+        },
+        {
+            "id": 153,
+            "koperasiId": 3,
+            "amount": 50000.0,
+            "type": "DEPOSIT",
+            "ownerName": "Eko Febri Arianto",
+            "date": 1795626000000
+        }
+    ],
+    "backupDate": 1796014055538
+}
