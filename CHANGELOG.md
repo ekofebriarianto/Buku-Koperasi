@@ -2,6 +2,12 @@
 
 Semua perubahan penting pada aplikasi **Buku Koperasi** dicatat di file ini.
 
+## [1.2.2] - 2026-12-05
+### Perbaikan & Peningkatan (What's New)
+- **Perbaikan Logo / Ikon Aplikasi**: Memperbaiki format XML background *adaptive icon* sehingga logo **Buku Koperasi** tampil normal di layar utama Android 8+, menyesuaikan skala layer depan di zona aman `66dp/108dp`, dan memperbarui ikon PNG kotak & bulat untuk semua resolusi layar.
+- **Perbaikan Gagal Cek Update (HTTP 403)**: Menambahkan cache `ETag` agar pengecekan ulang tidak menghabiskan kuota GitHub API, serta **fallback otomatis** lewat redirect halaman GitHub Releases (tanpa limit 60/jam) saat terkena batas kuota HTTP 403/429.
+- **Pesan Error & Parsing URL Lebih Baik**: Menampilkan detail penyebab dan estimasi waktu reset kuota jika akses API tetap terblokir, serta otomatis merapikan tautan repo lengkap (termasuk akhiran `/releases`).
+
 ## [1.2.1] - 2026-12-05
 ### Baru (What's New)
 - **Backup & Restore JSON (`backups/BukuKoperasi`)**: Simpan dan pulihkan seluruh data rekening beserta riwayat mutasi lewat ikon Backup di header Beranda, menu titik tiga (`⋮`), atau tombol restore saat rekening kosong. Dilengkapi fitur pilih folder sendiri, bagikan file backup, serta pratinjau sebelum restore (*Ganti Semua* atau *Tambahkan*).

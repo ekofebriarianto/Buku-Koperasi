@@ -9,6 +9,15 @@ data class ChangelogRelease(
 object AppChangelog {
     val entries: List<ChangelogRelease> = listOf(
         ChangelogRelease(
+            versionName = "1.2.2",
+            releaseDate = "5 Des 2026",
+            highlights = listOf(
+                "Perbaikan ikon aplikasi agar logo tampil normal di layar utama HP (Android 8+) dengan skala rapi di zona aman dan aset PNG kotak/bulat semua resolusi.",
+                "Perbaikan gagal cek update HTTP 403 dengan cache ETag serta fallback otomatis ke redirect web GitHub Releases tanpa batas kuota API.",
+                "Pesan error pembaruan lebih jelas (termasuk info estimasi waktu reset kuota jika dibatasi)."
+            )
+        ),
+        ChangelogRelease(
             versionName = "1.2.1",
             releaseDate = "5 Des 2026",
             highlights = listOf(

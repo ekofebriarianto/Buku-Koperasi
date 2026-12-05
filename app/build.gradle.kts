@@ -16,8 +16,8 @@ android {
     applicationId = "com.bukukoperasi.tingwe"
     minSdk = 24
     targetSdk = 36
-    versionCode = 6
-    versionName = "1.2.1"
+    versionCode = 7
+    versionName = "1.2.2"
 
     val defaultGithubRepo = (System.getenv("GITHUB_REPOSITORY")
       ?.takeIf { it.isNotBlank() } ?: "ekofebriarianto/Buku-Koperasi")
