@@ -15,7 +15,7 @@
 
   <p>
     <a href="#fitur-utama">Fitur Utama</a> •
-    <a href="#apa-yang-baru-di-v130">What's New</a> •
+    <a href="#apa-yang-baru-di-v131">What's New</a> •
     <a href="#unduh--instalasi">Unduh APK</a> •
     <a href="#arsitektur--teknologi">Teknologi</a> •
     <a href="#build--rilis-otomatis">Build &amp; Rilis</a> •
@@ -30,24 +30,27 @@
 **Buku Koperasi** membantu mencatat seluruh rekening tabungan koperasi maupun bank pribadi dalam satu aplikasi yang cepat, rapi, dan hemat kuota. Aplikasi bekerja **offline-first** di perangkat dengan auto-backup file JSON lokal, pemindai struk **100% offline** (tanpa koneksi internet atau token AI), serta opsi **Backup / Restore Cloud Firebase manual** kapan pun dibutuhkan.
 
 - **Package / Application ID**: `com.bukukoperasi.tingwe`
-- **Versi Saat Ini**: `v1.3.0` (`versionCode = 8`)
+- **Versi Saat Ini**: `v1.3.1` (`versionCode = 9`)
 - **Minimal Android**: Android 7.0 Nougat (`minSdk = 24`, `targetSdk = 36`)
 
 ---
 
 ## Fitur Utama
 
-- **Dasbor Multi-Rekening Compact & Fixed**
-  - Kartu **Total Saldo Gabungan** tetap tampil (*pinned/fixed*) di bagian atas saat daftar rekening dan mutasi digeser ke bawah.
-  - Menampilkan ringkasan **Total Nabung**, **Total Tarik**, jumlah rekening, grafik pergerakan saldo, dan tombol privasi untuk menyembunyikan/menampilkan nominal.
+- **Dasbor Multi-Rekening Modern & Fleksibel**
+  - Sapaan sesuai waktu berlatar aurora lembut, kartu **Total Saldo Gabungan** dinamis bermotif gelombang buku tabungan & bar rasio masuk/keluar yang otomatis mengecil jadi *mini bar* ringkas saat di-scroll.
+  - Pilihan tampilan rekening fleksibel: **Kartu Geser** bermotif (lengkap dengan *mini sparkline* & persentase porsi) atau **Daftar Ringkas**.
+  - Kotak **Bento Interaktif** (grafik donat porsi saldo yang bisa diketuk + indikator saldo terjaga), grafik tren saldo yang dapat dilipat (*collapsible*), dan linimasa aktivitas terbaru dengan filter **Semua / Masuk / Keluar**.
   - Database rekening lengkap: nama koperasi/bank, nomor rekening (sekali ketuk untuk salin), atas nama pemilik, cabang/alamat, dan 4 pilihan warna kartu.
+- **Mode Tamu (Guest Mode)**
+  - Dapat langsung menggunakan aplikasi secara lokal tanpa login Google dengan auto-backup terpisah, serta opsi migrasi data tamu ke akun Google kapan pun login.
 - **Tampilan Buku Tabungan (Passbook View)**
-  - Kartu sampul rekening compact & *fixed* di bagian atas lengkap dengan tombol cepat **Scan Struk** dan **Catat Manual**.
-  - Tabel mutasi (`Tgl`, `Keterangan`, `Debet`, `Kredit`, `Saldo` berjalan) pas di satu layar tanpa scroll kanan-kiri, urutan default tanggal terbaru di atas.
-  - Pencarian, filter periode & arah transaksi, edit/hapus transaksi dengan hitung ulang saldo otomatis, **cetak/simpan PDF**, dan **bagikan rekap**.
-- **Scan Struk 100% Offline (ML Kit OCR)**
-  - Membaca foto nota/slip setoran maupun penarikan langsung di perangkat menggunakan Google ML Kit Text Recognition (`16.0.1`) yang tertanam di APK.
-  - Otomatis mengekstrak nomor rekening, tanggal, nominal, jenis transaksi (Debet/Kredit), dan keterangan dengan koreksi pintar karakter OCR.
+  - Kartu sampul rekening compact & *fixed* di bagian atas dengan grafik saldo yang bisa dilipat halus menjadi strip *mini sparkline*.
+  - Tabel mutasi (`Tgl`, `Debet / Kredit`, `Saldo` berjalan) sejajar presisi dengan angka tabular (`tnum`) pas di satu layar tanpa scroll kanan-kiri, urutan default tanggal terbaru di atas.
+  - Pencarian, filter periode & jenis transaksi (**Nabung / Kredit**, **Bunga**, **Tarik / Debet**), edit/hapus transaksi dengan hitung ulang saldo otomatis, **cetak/simpan PDF**, dan **bagikan rekap**.
+- **Scan Struk 100% Offline (ML Kit OCR) & Catat Manual**
+  - Membaca foto nota/slip setoran, penarikan, maupun bunga langsung di perangkat menggunakan Google ML Kit Text Recognition (`16.0.1`) yang tertanam di APK.
+  - Mendukung 3 jenis pencatatan: **Nabung (Kredit)**, **Bunga (Kredit / BNG)** lengkap dengan nominal cepat khusus bunga (`5rb`–`100rb`), dan **Tarik (Debet)**.
   - Tanpa biaya token AI dan tetap berjalan tanpa koneksi internet.
 - **Offline-First & Sinkron Cloud Firebase Manual**
   - Firestore otomatis masuk mode *offline* sejak aplikasi dibuka agar tidak boros kuota dan proses simpan terasa instan.
@@ -64,12 +67,13 @@
 
 ---
 
-## Apa yang Baru di `v1.3.0`
+## Apa yang Baru di `v1.3.1`
 
-- **Scan Struk 100% Offline**: Beralih dari AI cloud ke **ML Kit OCR** tertanam di perangkat (cepat, akurat untuk nota koperasi/bank, tanpa internet & tanpa token AI).
-- **Firebase Offline-First (Manual Sync)**: Koneksi cloud nonaktif secara default; transaksi & auto-backup harian bekerja instan di lokal, sinkron ke cloud hanya saat diminta lewat tombol **Backup Cloud** / **Restore Cloud**.
-- **Card Saldo Compact & Fixed**: Kartu ringkasan di Beranda, kartu daftar rekening, dan sampul Buku Tabungan kini lebih ramping dan tetap menempel di atas saat layar di-scroll.
-- **Perbaikan Loading Simpan & Notifikasi Toast**: Memperbaiki masalah loading simpan yang terus berputar, menambah pencegahan *double-tap*, dan beralih ke notifikasi **Toast** bawaan Android.
+- **Rombakan Tampilan Dashboard Modern**: Sapaan sesuai waktu, latar aurora lembut, kartu saldo dinamis bermotif gelombang buku tabungan & bar rasio masuk/keluar (*sticky mini bar* saat di-scroll), pil aksi cepat kenyal, tampilan rekening fleksibel (**Kartu Geser** / **Daftar Ringkas**), kotak **Bento** donat porsi saldo interaktif, dan linimasa aktivitas dengan filter **Semua / Masuk / Keluar**.
+- **Mode Tamu (Tanpa Login Google)**: Bisa langsung masuk & mencatat tabungan secara lokal dengan auto-backup terpisah serta opsi migrasi data saat login Google.
+- **Transaksi Bunga Tabungan**: Tambahan pilihan **Bunga** (`BNG`) di form input & edit transaksi, nominal cepat khusus bunga (`5rb`–`100rb`), deteksi otomatis OCR struk bunga, lencana **Bunga** emas, dan filter **Bunga** di Buku Tabungan.
+- **Grafik Saldo Collapsible Profesional**: Grafik dapat dilipat halus dengan tombol **Tutup / Lihat** berpanah putar menjadi strip tipis dengan persentase tren & *mini sparkline* (status tersimpan otomatis), dilengkapi nilai tertinggi & garis panduan putus-putus saat dibuka.
+- **Perapihan Buku Tabungan & Perbaikan Scan**: Deretan angka tabular (`tnum`) lebih sejajar rapi, tombol ganda Scan/Manual di bawah sampul dihapus, dan perbaikan agar data scan/input lama tidak muncul kembali saat scan baru.
 
 Lihat riwayat pembaruan lengkap di [CHANGELOG.md](CHANGELOG.md).
 
@@ -78,9 +82,9 @@ Lihat riwayat pembaruan lengkap di [CHANGELOG.md](CHANGELOG.md).
 ## Unduh & Instalasi
 
 1. Buka halaman [**GitHub Releases Terbaru**](https://github.com/ekofebriarianto/Buku-Koperasi/releases/latest).
-2. Unduh berkas `BukuKoperasi-v1.3.0.apk`.
+2. Unduh berkas `BukuKoperasi-v1.3.1.apk`.
 3. Pasang APK di perangkat Android (aktifkan izin *Install unknown apps* jika diminta).
-4. Untuk pembaruan berikutnya, cukup ketuk tombol versi (`v1.3.0`) di pojok kanan atas Beranda aplikasi.
+4. Untuk pembaruan berikutnya, cukup ketuk tombol versi (`v1.3.1`) di pojok kanan atas Beranda aplikasi.
 
 ---
 

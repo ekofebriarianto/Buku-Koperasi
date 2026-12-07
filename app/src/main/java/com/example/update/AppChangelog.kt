@@ -9,6 +9,18 @@ data class ChangelogRelease(
 object AppChangelog {
     val entries: List<ChangelogRelease> = listOf(
         ChangelogRelease(
+            versionName = "1.3.1",
+            releaseDate = "6 Des 2026",
+            highlights = listOf(
+                "Desain ulang Dashboard modern: sapaan sesuai waktu berlatar aurora lembut, kartu saldo dinamis bermotif gelombang buku tabungan & bar rasio masuk/keluar yang otomatis mengecil saat di-scroll, pil aksi cepat kenyal, kartu rekening geser (bisa diubah ke mode daftar ringkas), kotak Bento donat porsi saldo interaktif, serta linimasa aktivitas dengan filter Semua/Masuk/Keluar.",
+                "Mode Tamu (Guest Mode): bisa langsung masuk dan mencatat tabungan di penyimpanan lokal HP tanpa login Google, lengkap dengan auto-backup terpisah dan opsi migrasi data saat login Google nanti.",
+                "Pilihan transaksi Bunga (BNG) di form catatan tabungan & edit mutasi, lengkap dengan nominal cepat khusus bunga (5rb–100rb), deteksi otomatis struk bunga, lencana emas Bunga, serta filter Bunga di Buku Tabungan.",
+                "Grafik saldo kini bisa disembunyikan secara halus (Tutup / Lihat) dengan animasi lipat, ikon panah berputar, dan strip ringkas berisi persentase tren & mini sparkline (status tersimpan otomatis), plus nilai tertinggi dan garis panduan putus-putus saat dibuka.",
+                "Perapihan deretan tulisan & angka tabular (tnum) di tabel Buku Tabungan agar kolom TGL, DEBET/KREDIT, dan SALDO sejajar presisi, serta penghapusan tombol ganda Scan/Manual di bawah sampul rekening.",
+                "Perbaikan form scan agar data struk atau input manual sebelumnya tidak muncul kembali saat melakukan scan baru."
+            )
+        ),
+        ChangelogRelease(
             versionName = "1.3.0",
             releaseDate = "5 Des 2026",
             highlights = listOf(

@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -36,6 +38,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,8 +62,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.isGuestModeEnabled
+import com.example.auth.onGoogleSignInClicked
+import com.example.auth.setGuestModeEnabled
 import com.example.auth.signOutUser
 import com.example.data.CooperativeAccount
+import com.example.data.GuestLocalRepository
 import com.example.data.KoperasiRepository
 import com.example.data.ReceiptOcrRepository
 import com.example.data.SavingsType
@@ -111,28 +118,95 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppRoot() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    var currentUser by remember {
+        mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull())
+    }
+    var isGuestMode by remember {
+        mutableStateOf(currentUser == null && isGuestModeEnabled(context))
+    }
+    var skipAutoSignInOnce by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+        val firebaseAuth = runCatching { Firebase.auth }.getOrNull()
+        if (firebaseAuth == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                val user = auth.currentUser
+                currentUser = user
+                if (user != null) {
+                    setGuestModeEnabled(context, false)
+                    isGuestMode = false
+                    skipAutoSignInOnce = false
+                }
+            }
+            firebaseAuth.addAuthStateListener(listener)
+            onDispose { firebaseAuth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
-    if (user == null) {
-        AuthScreen(
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
-        )
-    } else {
-        val uid = user.uid
-        val displayName = user.displayName ?: user.email?.substringBefore("@") ?: "Pemilik Rekening"
-        key(uid) {
-            AuthenticatedKoperasiApp(
-                currentUserId = uid,
-                memberDisplayName = displayName
+    when {
+        user != null -> {
+            val uid = user.uid
+            val displayName = user.displayName ?: user.email?.substringBefore("@") ?: "Pemilik Rekening"
+            key(uid) {
+                AuthenticatedKoperasiApp(
+                    currentUserId = uid,
+                    memberDisplayName = displayName,
+                    isGuestMode = false,
+                    onExitSession = {
+                        skipAutoSignInOnce = true
+                    },
+                    onGoogleAuthSuccess = {
+                        currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+                        setGuestModeEnabled(context, false)
+                        isGuestMode = false
+                    }
+                )
+            }
+        }
+
+        isGuestMode -> {
+            key(GuestLocalRepository.GUEST_USER_ID) {
+                AuthenticatedKoperasiApp(
+                    currentUserId = GuestLocalRepository.GUEST_USER_ID,
+                    memberDisplayName = GuestLocalRepository.DEFAULT_GUEST_DISPLAY_NAME,
+                    isGuestMode = true,
+                    onExitSession = {
+                        setGuestModeEnabled(context, false)
+                        isGuestMode = false
+                        skipAutoSignInOnce = true
+                    },
+                    onGoogleAuthSuccess = {
+                        setGuestModeEnabled(context, false)
+                        isGuestMode = false
+                        skipAutoSignInOnce = false
+                        currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+                    }
+                )
+            }
+        }
+
+        else -> {
+            AuthScreen(
+                autoSignInEnabled = !skipAutoSignInOnce,
+                onAuthSuccess = {
+                    setGuestModeEnabled(context, false)
+                    isGuestMode = false
+                    skipAutoSignInOnce = false
+                    currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+                },
+                onContinueAsGuest = {
+                    setGuestModeEnabled(context, true)
+                    isGuestMode = true
+                    Toast.makeText(
+                        context.applicationContext,
+                        "Masuk sebagai Tamu. Data disimpan lokal di HP.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             )
         }
     }
@@ -141,11 +215,15 @@ private fun AppRoot() {
 @Composable
 private fun AuthenticatedKoperasiApp(
     currentUserId: String,
-    memberDisplayName: String
+    memberDisplayName: String,
+    isGuestMode: Boolean,
+    onExitSession: () -> Unit,
+    onGoogleAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    var isLinkingGoogle by remember { mutableStateOf(false) }
 
     val viewModel: MainViewModel = viewModel(
         key = currentUserId,
@@ -154,21 +232,61 @@ private fun AuthenticatedKoperasiApp(
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
-                // Keep Firestore offline by default; user explicitly triggers cloud sync/backup/restore
-                runCatching { db.disableNetwork() }
+                val dataSource = if (isGuestMode) {
+                    GuestLocalRepository(app)
+                } else {
+                    val databaseId = app.getString(R.string.firestore_database_id)
+                    val db = FirebaseFirestore.getInstance(databaseId)
+                    // Keep Firestore offline by default; user explicitly triggers cloud sync/backup/restore
+                    runCatching { db.disableNetwork() }
+                    KoperasiRepository(db = db, appContext = app)
+                }
                 MainViewModel(
                     appContext = app,
-                    repository = KoperasiRepository(db = db, appContext = app),
+                    repository = dataSource,
                     ocrRepository = ReceiptOcrRepository(),
                     updateRepository = GitHubUpdateRepository(app),
                     currentUserId = currentUserId,
-                    memberDisplayName = memberDisplayName
+                    memberDisplayName = memberDisplayName,
+                    isGuestMode = isGuestMode
                 )
             }
         }
     )
+
+    val triggerGoogleSignInFromGuest: () -> Unit = {
+        if (!isLinkingGoogle) {
+            isLinkingGoogle = true
+            onGoogleSignInClicked(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {
+                    isLinkingGoogle = false
+                    Toast.makeText(
+                        context.applicationContext,
+                        "Berhasil masuk dengan akun Google.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    onGoogleAuthSuccess()
+                },
+                onAuthError = { msg ->
+                    isLinkingGoogle = false
+                    val firstLine = msg.lineSequence().firstOrNull().orEmpty()
+                        .ifBlank { "Gagal masuk dengan Google." }
+                    Toast.makeText(context.applicationContext, firstLine, Toast.LENGTH_LONG).show()
+                },
+                scope = scope,
+                onAuthCancelled = {
+                    isLinkingGoogle = false
+                    Toast.makeText(
+                        context.applicationContext,
+                        "Login Google dibatalkan.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            )
+        }
+    }
 
     val cooperativesState by viewModel.cooperativesState.collectAsStateWithLifecycle()
     val transactionsState by viewModel.transactionsState.collectAsStateWithLifecycle()
@@ -188,15 +306,33 @@ private fun AuthenticatedKoperasiApp(
     val lastCloudSyncEpochMs by viewModel.lastCloudSyncEpochMs.collectAsStateWithLifecycle()
     val pendingRestorePreview by viewModel.pendingRestorePreview.collectAsStateWithLifecycle()
     val backupFeedback by viewModel.backupFeedback.collectAsStateWithLifecycle()
+    val guestMigrationSummary by viewModel.guestMigrationSummary.collectAsStateWithLifecycle()
 
     var activeTab by remember { mutableStateOf(AppTab.DASHBOARD) }
     var selectedAccountId by remember { mutableStateOf<String?>(null) }
     var scanPreselectedAccountId by remember { mutableStateOf<String?>(null) }
     var scanInitialManualMode by remember { mutableStateOf(false) }
     var scanOpenedFromPassbook by remember { mutableStateOf(false) }
+    var scanSessionKey by remember { mutableStateOf(0) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
     var autoPromptedVersion by remember { mutableStateOf<String?>(null) }
+
+    val openScanScreen: (manualMode: Boolean, accountId: String?, fromPassbook: Boolean) -> Unit =
+        { manualMode, accountId, fromPassbook ->
+            viewModel.resetOcrState()
+            scanInitialManualMode = manualMode
+            scanPreselectedAccountId = accountId
+            scanOpenedFromPassbook = fromPassbook
+            scanSessionKey++
+            activeTab = AppTab.SCAN
+        }
+
+    LaunchedEffect(activeTab) {
+        if (activeTab != AppTab.SCAN) {
+            viewModel.resetOcrState()
+        }
+    }
 
     val availableRelease = (updateResult as? UpdateCheckResult.UpdateAvailable)
         ?.release
@@ -258,11 +394,12 @@ private fun AuthenticatedKoperasiApp(
                                 selected = selected,
                                 onClick = {
                                     if (tab == AppTab.SCAN) {
-                                        scanInitialManualMode = false
-                                        scanPreselectedAccountId = null
-                                        scanOpenedFromPassbook = false
+                                        if (activeTab != AppTab.SCAN) {
+                                            openScanScreen(false, null, false)
+                                        }
+                                    } else {
+                                        activeTab = tab
                                     }
-                                    activeTab = tab
                                 },
                                 icon = {
                                     Icon(
@@ -319,11 +456,12 @@ private fun AuthenticatedKoperasiApp(
                                     selected = selected,
                                     onClick = {
                                         if (tab == AppTab.SCAN) {
-                                            scanInitialManualMode = false
-                                            scanPreselectedAccountId = null
-                                            scanOpenedFromPassbook = false
+                                            if (activeTab != AppTab.SCAN) {
+                                                openScanScreen(false, null, false)
+                                            }
+                                        } else {
+                                            activeTab = tab
                                         }
-                                        activeTab = tab
                                     },
                                     icon = {
                                         Icon(
@@ -354,10 +492,7 @@ private fun AuthenticatedKoperasiApp(
                                     activeTab = AppTab.PASSBOOK
                                 },
                                 onNavigateToScan = { manualMode ->
-                                    scanInitialManualMode = manualMode
-                                    scanPreselectedAccountId = null
-                                    scanOpenedFromPassbook = false
-                                    activeTab = AppTab.SCAN
+                                    openScanScreen(manualMode, null, false)
                                 },
                                 onAddAccount = { name, number, owner, address, color, initialBal ->
                                     viewModel.addAccount(
@@ -413,6 +548,9 @@ private fun AuthenticatedKoperasiApp(
                                 hasUnseenWhatsNew = hasUnseenWhatsNew,
                                 hasPendingCloudWrites = hasPendingCloudWrites,
                                 isCloudSyncBusy = isCloudSyncBusy,
+                                isGuestMode = isGuestMode,
+                                isSigningInWithGoogle = isLinkingGoogle,
+                                onSignInWithGoogle = triggerGoogleSignInFromGuest,
                                 onOpenUpdateDialog = {
                                     viewModel.markWhatsNewSeen()
                                     showUpdateDialog = true
@@ -428,49 +566,58 @@ private fun AuthenticatedKoperasiApp(
                                     }
                                 },
                                 onSignOut = {
-                                    signOutUser(credentialManager = credentialManager, scope = scope)
+                                    if (isGuestMode) {
+                                        onExitSession()
+                                    } else {
+                                        onExitSession()
+                                        signOutUser(credentialManager = credentialManager, scope = scope)
+                                    }
                                 }
                             )
                         }
 
                         AppTab.SCAN -> {
-                            ScanReceiptScreen(
-                                cooperatives = cooperatives,
-                                preselectedAccountId = scanPreselectedAccountId,
-                                initialManualMode = scanInitialManualMode,
-                                ocrState = ocrState,
-                                isSaving = isSaving,
-                                onBack = if (scanOpenedFromPassbook) {
-                                    {
-                                        scanOpenedFromPassbook = false
-                                        activeTab = AppTab.PASSBOOK
-                                    }
-                                } else {
-                                    null
-                                },
-                                onScanBitmap = viewModel::scanReceiptBitmap,
-                                onResetOcr = viewModel::resetOcrState,
-                                onSaveTransaction = { acc, dateMs, sandi, desc, type, dir, amount, src, uri, summary, onSaved ->
-                                    viewModel.recordTransaction(
-                                        account = acc,
-                                        transactionDateEpochMs = dateMs,
-                                        sandiCode = sandi,
-                                        description = desc,
-                                        savingsType = type,
-                                        direction = dir,
-                                        amount = amount,
-                                        source = src,
-                                        receiptImageLocalUri = uri,
-                                        ocrSummary = summary,
-                                        onSuccess = {
-                                            onSaved()
-                                            selectedAccountId = acc.id
+                            key(scanSessionKey) {
+                                ScanReceiptScreen(
+                                    cooperatives = cooperatives,
+                                    preselectedAccountId = scanPreselectedAccountId,
+                                    initialManualMode = scanInitialManualMode,
+                                    ocrState = ocrState,
+                                    isSaving = isSaving,
+                                    onBack = if (scanOpenedFromPassbook) {
+                                        {
+                                            viewModel.resetOcrState()
                                             scanOpenedFromPassbook = false
                                             activeTab = AppTab.PASSBOOK
                                         }
-                                    )
-                                }
-                            )
+                                    } else {
+                                        null
+                                    },
+                                    onScanBitmap = viewModel::scanReceiptBitmap,
+                                    onResetOcr = viewModel::resetOcrState,
+                                    onSaveTransaction = { acc, dateMs, sandi, desc, type, dir, amount, src, uri, summary, onSaved ->
+                                        viewModel.recordTransaction(
+                                            account = acc,
+                                            transactionDateEpochMs = dateMs,
+                                            sandiCode = sandi,
+                                            description = desc,
+                                            savingsType = type,
+                                            direction = dir,
+                                            amount = amount,
+                                            source = src,
+                                            receiptImageLocalUri = uri,
+                                            ocrSummary = summary,
+                                            onSuccess = {
+                                                onSaved()
+                                                viewModel.resetOcrState()
+                                                selectedAccountId = acc.id
+                                                scanOpenedFromPassbook = false
+                                                activeTab = AppTab.PASSBOOK
+                                            }
+                                        )
+                                    }
+                                )
+                            }
                         }
 
                         AppTab.PASSBOOK -> {
@@ -483,24 +630,6 @@ private fun AuthenticatedKoperasiApp(
                                 onToggleHideBalances = viewModel::toggleHideBalances,
                                 onSelectCoop = { selectedAccountId = it },
                                 onBack = { activeTab = AppTab.DASHBOARD },
-                                onScanForAccount = { accountId ->
-                                    scanPreselectedAccountId = accountId
-                                    scanInitialManualMode = false
-                                    scanOpenedFromPassbook = true
-                                    activeTab = AppTab.SCAN
-                                },
-                                onAddManualTransaction = { acc, dateMs, dir, amount, desc, sandi ->
-                                    viewModel.recordTransaction(
-                                        account = acc,
-                                        transactionDateEpochMs = dateMs,
-                                        sandiCode = sandi,
-                                        description = desc,
-                                        savingsType = SavingsType.TABUNGAN_SUKARELA,
-                                        direction = dir,
-                                        amount = amount,
-                                        source = TransactionSource.MANUAL
-                                    )
-                                },
                                 onUpdateTransaction = { acc, orig, dateMs, dir, amount, desc, sandi ->
                                     viewModel.updateTransaction(
                                         account = acc,
@@ -559,6 +688,8 @@ private fun AuthenticatedKoperasiApp(
             isCloudBusy = isCloudSyncBusy,
             hasPendingCloudWrites = hasPendingCloudWrites,
             lastCloudSyncEpochMs = lastCloudSyncEpochMs,
+            isGuestMode = isGuestMode,
+            isSigningInWithGoogle = isLinkingGoogle,
             pendingPreview = pendingRestorePreview,
             feedbackMessage = backupFeedback,
             onRefreshStatus = viewModel::refreshBackupStatus,
@@ -571,6 +702,10 @@ private fun AuthenticatedKoperasiApp(
                 viewModel.restoreFromCloud {
                     selectedAccountId = null
                 }
+            },
+            onSignInWithGoogle = {
+                showBackupDialog = false
+                triggerGoogleSignInFromGuest()
             },
             onPreviewLatestBackup = viewModel::previewRestoreFromLatestFile,
             onPreviewFileUri = viewModel::previewRestoreFromUri,
@@ -586,6 +721,38 @@ private fun AuthenticatedKoperasiApp(
                 viewModel.clearRestorePreview()
                 viewModel.clearBackupFeedback()
                 showBackupDialog = false
+            }
+        )
+    }
+
+    if (!isGuestMode && guestMigrationSummary != null) {
+        val (guestAccCount, guestTxCount) = guestMigrationSummary!!
+        AlertDialog(
+            onDismissRequest = { if (!isSaving) viewModel.dismissGuestMigrationPrompt() },
+            title = { Text("Pindahkan Data Mode Tamu?") },
+            text = {
+                Text(
+                    "Ditemukan $guestAccCount rekening dan $guestTxCount mutasi yang sebelumnya disimpan di Mode Tamu pada HP ini. " +
+                        "Apakah Anda ingin menggabungkannya ke akun Google Anda sekarang?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.migrateGuestDataToGoogleAccount(clearGuestAfterMerge = true) },
+                    enabled = !isSaving,
+                    modifier = Modifier.testTag("confirm_migrate_guest_button")
+                ) {
+                    Text(if (isSaving) "Memindahkan..." else "Gabungkan")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { viewModel.dismissGuestMigrationPrompt() },
+                    enabled = !isSaving,
+                    modifier = Modifier.testTag("dismiss_migrate_guest_button")
+                ) {
+                    Text("Nanti Saja")
+                }
             }
         )
     }

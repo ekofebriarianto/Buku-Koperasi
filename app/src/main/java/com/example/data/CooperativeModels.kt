@@ -29,6 +29,8 @@ enum class SavingsType(val displayName: String, val shortLabel: String, val defa
     }
 }
 
+const val SANDI_BUNGA = "BNG"
+
 enum class TransactionDirection(val displayName: String, val shortLabel: String, val defaultSandi: String) {
     KREDIT("Setor / Nabung (Kredit)", "Kredit", "STR"),
     DEBET("Tarik / Keluar (Debet)", "Debet", "TRK");
@@ -36,6 +38,32 @@ enum class TransactionDirection(val displayName: String, val shortLabel: String,
     companion object {
         fun safeFrom(raw: String?): TransactionDirection =
             entries.firstOrNull { it.name == raw } ?: KREDIT
+    }
+}
+
+enum class TransactionEntryKind(
+    val label: String,
+    val subLabel: String,
+    val direction: TransactionDirection,
+    val sandiCode: String,
+    val defaultDescription: String
+) {
+    NABUNG("Nabung", "Kredit", TransactionDirection.KREDIT, "STR", "Setor Tabungan"),
+    BUNGA("Bunga", "Kredit", TransactionDirection.KREDIT, SANDI_BUNGA, "Bunga Tabungan"),
+    TARIK("Tarik", "Debet", TransactionDirection.DEBET, "TRK", "Tarik Tabungan");
+
+    companion object {
+        fun fromTransaction(tx: SavingsTransaction): TransactionEntryKind =
+            fromDirectionAndSandi(tx.directionEnum, tx.sandiCode)
+
+        fun fromDirectionAndSandi(
+            direction: TransactionDirection,
+            sandiCode: String?
+        ): TransactionEntryKind = when {
+            direction == TransactionDirection.DEBET -> TARIK
+            sandiCode.equals(SANDI_BUNGA, ignoreCase = true) -> BUNGA
+            else -> NABUNG
+        }
     }
 }
 
@@ -107,6 +135,10 @@ data class SavingsTransaction(
 
     val sourceEnum: TransactionSource
         get() = TransactionSource.safeFrom(source)
+
+    val isInterestTransaction: Boolean
+        get() = directionEnum == TransactionDirection.KREDIT &&
+            sandiCode.equals(SANDI_BUNGA, ignoreCase = true)
 
     val isSampleTransaction: Boolean
         get() = sourceEnum == TransactionSource.SEED || id.startsWith("tx_seed_")

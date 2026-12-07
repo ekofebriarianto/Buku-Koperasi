@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -62,12 +63,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.CooperativeAccount
 import com.example.data.CooperativeThemeColor
 import com.example.data.SavingsTransaction
 import com.example.data.TransactionDirection
+import com.example.data.TransactionEntryKind
 import com.example.ui.theme.AccentBronzeGlow
 import com.example.ui.theme.AccentBronzeStart
 import com.example.ui.theme.AccentCyanGlow
@@ -93,6 +97,14 @@ private val quickAmountPresets = listOf(
     200_000L to "200rb",
     500_000L to "500rb",
     1_000_000L to "1jt"
+)
+
+private val dialogBungaAmountPresets = listOf(
+    5_000L to "5rb",
+    10_000L to "10rb",
+    25_000L to "25rb",
+    50_000L to "50rb",
+    100_000L to "100rb"
 )
 
 fun cooperativeAccentColor(themeColor: CooperativeThemeColor, dark: Boolean = false): Color =
@@ -359,15 +371,20 @@ fun TransactionFormDialog(
     val isEdit = initial != null
     val isDark = isSystemInDarkTheme()
     val kreditColor = if (isDark) KreditEmeraldDark else KreditEmerald
+    val bungaColor = if (isDark) AccentGoldGlow else AccentGoldStart
     val debetColor = if (isDark) DebetTerracottaDark else DebetTerracotta
 
     var selectedDateMs by remember(initial) {
         mutableLongStateOf(initial?.transactionDateEpochMs ?: System.currentTimeMillis())
     }
     var showDatePicker by remember { mutableStateOf(false) }
-    var direction by remember(initial) {
-        mutableStateOf(initial?.directionEnum ?: TransactionDirection.KREDIT)
+    val initialKind = remember(initial) {
+        initial?.let { TransactionEntryKind.fromTransaction(it) } ?: TransactionEntryKind.NABUNG
     }
+    var entryKind by remember(initial) {
+        mutableStateOf(initialKind)
+    }
+    val direction = entryKind.direction
     var amountStr by remember(initial) {
         mutableStateOf(initial?.amount?.toString() ?: "")
     }
@@ -420,47 +437,80 @@ fun TransactionFormDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val activeColor = when (entryKind) {
+                    TransactionEntryKind.NABUNG -> kreditColor
+                    TransactionEntryKind.BUNGA -> bungaColor
+                    TransactionEntryKind.TARIK -> debetColor
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val isKredit = direction == TransactionDirection.KREDIT
-                    FilterChip(
-                        selected = isKredit,
-                        onClick = { direction = TransactionDirection.KREDIT },
-                        label = {
-                            Text(
-                                text = "Nabung (Kredit)",
-                                fontWeight = if (isKredit) FontWeight.Bold else FontWeight.Medium
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = kreditColor.copy(alpha = 0.18f),
-                            selectedLabelColor = kreditColor
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("dialog_dir_kredit")
-                    )
-                    FilterChip(
-                        selected = !isKredit,
-                        onClick = { direction = TransactionDirection.DEBET },
-                        label = {
-                            Text(
-                                text = "Tarik (Debet)",
-                                fontWeight = if (!isKredit) FontWeight.Bold else FontWeight.Medium
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = debetColor.copy(alpha = 0.18f),
-                            selectedLabelColor = debetColor
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("dialog_dir_debet")
-                    )
+                    TransactionEntryKind.entries.forEach { kind ->
+                        val selected = entryKind == kind
+                        val chipColor = when (kind) {
+                            TransactionEntryKind.NABUNG -> kreditColor
+                            TransactionEntryKind.BUNGA -> bungaColor
+                            TransactionEntryKind.TARIK -> debetColor
+                        }
+                        val chipTag = when (kind) {
+                            TransactionEntryKind.NABUNG -> "dialog_dir_kredit"
+                            TransactionEntryKind.BUNGA -> "dialog_dir_bunga"
+                            TransactionEntryKind.TARIK -> "dialog_dir_debet"
+                        }
+                        Surface(
+                            onClick = { entryKind = kind },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) {
+                                chipColor.copy(alpha = 0.18f)
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            border = BorderStroke(
+                                width = if (selected) 1.2.dp else 1.dp,
+                                color = if (selected) {
+                                    chipColor.copy(alpha = 0.7f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag(chipTag)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = kind.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) chipColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = kind.subLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.sp,
+                                        lineHeight = 10.sp
+                                    ),
+                                    color = if (selected) {
+                                        chipColor.copy(alpha = 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                    },
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
 
                 OutlinedButton(
@@ -492,13 +542,18 @@ fun TransactionFormDialog(
                         .testTag("dialog_amount_input")
                 )
 
+                val activePresets = if (entryKind == TransactionEntryKind.BUNGA) {
+                    dialogBungaAmountPresets
+                } else {
+                    quickAmountPresets
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    quickAmountPresets.forEach { (value, label) ->
+                    activePresets.forEach { (value, label) ->
                         AssistChip(
                             onClick = { amountStr = value.toString() },
                             label = {
@@ -518,10 +573,10 @@ fun TransactionFormDialog(
                     label = { Text("Keterangan / Catatan") },
                     placeholder = {
                         Text(
-                            if (direction == TransactionDirection.KREDIT) {
-                                "Cth: Nabung rutin gajian"
-                            } else {
-                                "Cth: Tarik tunai keperluan harian"
+                            when (entryKind) {
+                                TransactionEntryKind.NABUNG -> "Cth: Nabung rutin gajian"
+                                TransactionEntryKind.BUNGA -> "Cth: Bunga tabungan bulanan / bagi hasil"
+                                TransactionEntryKind.TARIK -> "Cth: Tarik tunai keperluan harian"
                             }
                         )
                     },
@@ -544,7 +599,11 @@ fun TransactionFormDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (direction == TransactionDirection.KREDIT) "Masuk" else "Keluar",
+                                text = when (entryKind) {
+                                    TransactionEntryKind.NABUNG -> "Masuk"
+                                    TransactionEntryKind.BUNGA -> "Bunga (Masuk)"
+                                    TransactionEntryKind.TARIK -> "Keluar"
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -553,7 +612,7 @@ fun TransactionFormDialog(
                                     formatRupiah(previewNominal),
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                color = if (direction == TransactionDirection.KREDIT) kreditColor else debetColor
+                                color = activeColor
                             )
                         }
                     }
@@ -578,17 +637,17 @@ fun TransactionFormDialog(
                         return@Button
                     }
                     validationError = null
-                    val defaultDesc = if (direction == TransactionDirection.KREDIT) {
-                        "Setor Tabungan"
+                    val resolvedSandi = if (initial != null && entryKind == initialKind && initial.sandiCode.isNotBlank()) {
+                        initial.sandiCode
                     } else {
-                        "Tarik Tabungan"
+                        entryKind.sandiCode
                     }
                     onConfirm(
                         selectedDateMs,
                         direction,
                         nominal,
-                        description.trim().ifBlank { defaultDesc },
-                        direction.defaultSandi
+                        description.trim().ifBlank { entryKind.defaultDescription },
+                        resolvedSandi
                     )
                 },
                 modifier = Modifier.testTag("dialog_save_tx_button")
@@ -615,10 +674,11 @@ fun TransactionDetailDialog(
 ) {
     val isDark = isSystemInDarkTheme()
     val isKredit = transaction.directionEnum == TransactionDirection.KREDIT
-    val amountColor = if (isKredit) {
-        if (isDark) KreditEmeraldDark else KreditEmerald
-    } else {
-        if (isDark) DebetTerracottaDark else DebetTerracotta
+    val isBunga = transaction.isInterestTransaction
+    val amountColor = when {
+        isBunga -> if (isDark) AccentGoldGlow else AccentGoldStart
+        isKredit -> if (isDark) KreditEmeraldDark else KreditEmerald
+        else -> if (isDark) DebetTerracottaDark else DebetTerracotta
     }
     var askDeleteConfirm by remember { mutableStateOf(false) }
 
@@ -661,7 +721,7 @@ fun TransactionDetailDialog(
                     shape = RoundedCornerShape(999.dp)
                 ) {
                     Text(
-                        text = transaction.directionEnum.shortLabel.uppercase(),
+                        text = if (isBunga) "BUNGA" else transaction.directionEnum.shortLabel.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = amountColor,

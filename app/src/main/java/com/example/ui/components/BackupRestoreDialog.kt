@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
@@ -73,6 +74,8 @@ fun BackupRestoreDialog(
     isCloudBusy: Boolean,
     hasPendingCloudWrites: Boolean,
     lastCloudSyncEpochMs: Long,
+    isGuestMode: Boolean = false,
+    isSigningInWithGoogle: Boolean = false,
     pendingPreview: ParsedBackupData?,
     feedbackMessage: String?,
     onRefreshStatus: () -> Unit,
@@ -82,6 +85,7 @@ fun BackupRestoreDialog(
     onBackupNow: () -> Unit,
     onBackupToCloud: () -> Unit,
     onRestoreFromCloud: () -> Unit,
+    onSignInWithGoogle: () -> Unit = {},
     onPreviewLatestBackup: () -> Unit,
     onPreviewFileUri: (Uri) -> Unit,
     onCancelPreview: () -> Unit,
@@ -92,7 +96,7 @@ fun BackupRestoreDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var replaceExisting by remember { mutableStateOf(true) }
-    val anyBusy = isBusy || isCloudBusy
+    val anyBusy = isBusy || isCloudBusy || isSigningInWithGoogle
 
     LaunchedEffect(Unit) {
         onRefreshStatus()
@@ -129,12 +133,16 @@ fun BackupRestoreDialog(
                 )
                 Column {
                     Text(
-                        text = "Backup & Sinkron",
+                        text = if (isGuestMode) "Backup Lokal" else "Backup & Sinkron",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Mode lokal otomatis • Cloud hanya saat diminta",
+                        text = if (isGuestMode) {
+                            "Mode Tamu • Tersimpan lokal di HP (.json)"
+                        } else {
+                            "Mode lokal otomatis • Cloud hanya saat diminta"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -158,145 +166,224 @@ fun BackupRestoreDialog(
                         onConfirm = { onConfirmRestore(replaceExisting) }
                     )
                 } else {
-                    // On-demand Firebase Cloud Sync Card
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (hasPendingCloudWrites) {
-                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f)
-                            } else {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                            }
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                    // On-demand Firebase Cloud Sync Card (gated behind Google Sign-In)
+                    if (isGuestMode) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Icon(
-                                        imageVector = when {
-                                            hasPendingCloudWrites -> Icons.Filled.CloudOff
-                                            lastCloudSyncEpochMs > 0L -> Icons.Filled.CloudDone
-                                            else -> Icons.Filled.CloudOff
-                                        },
-                                        contentDescription = null,
-                                        tint = if (hasPendingCloudWrites) {
-                                            MaterialTheme.colorScheme.tertiary
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = "Cloud Firebase (Manual)",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = when {
-                                        hasPendingCloudWrites -> MaterialTheme.colorScheme.tertiaryContainer
-                                        lastCloudSyncEpochMs > 0L -> MaterialTheme.colorScheme.primaryContainer
-                                        else -> MaterialTheme.colorScheme.surfaceVariant
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CloudOff,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = "Cloud Firebase",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
-                                ) {
-                                    Text(
-                                        text = when {
-                                            hasPendingCloudWrites -> "Belum backup"
-                                            lastCloudSyncEpochMs > 0L -> "Tersinkron"
-                                            else -> "Offline"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = when {
-                                            hasPendingCloudWrites -> MaterialTheme.colorScheme.onTertiaryContainer
-                                            lastCloudSyncEpochMs > 0L -> MaterialTheme.colorScheme.onPrimaryContainer
-                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            text = "Mode Tamu",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
                                 }
-                            }
 
-                            Text(
-                                text = "Koneksi Firebase dimatikan otomatis agar simpan instan & hemat kuota. Hanya aktif saat tombol di bawah ditekan.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                                Text(
+                                    text = "Mode Tamu menyimpan data 100% lokal di HP dan tidak terhubung ke Firebase. Masuk dengan Google kapan saja untuk Backup/Restore Cloud (data tamu bisa langsung digabungkan).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
 
-                            Text(
-                                text = if (lastCloudSyncEpochMs > 0L) {
-                                    "Sinkron cloud terakhir: ${formatDateTimeId(lastCloudSyncEpochMs)}"
-                                } else {
-                                    "Belum pernah sinkron ke cloud dari HP ini."
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = onBackupToCloud,
+                                OutlinedButton(
+                                    onClick = onSignInWithGoogle,
                                     enabled = !anyBusy,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
                                         .height(46.dp)
-                                        .testTag("cloud_backup_button")
+                                        .testTag("backup_dialog_google_sign_in_button")
                                 ) {
-                                    if (isCloudBusy) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            strokeWidth = 2.dp
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Proses...", maxLines = 1)
-                                    } else {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Login,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isSigningInWithGoogle) "Menghubungkan..." else "Masuk dengan Google",
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (hasPendingCloudWrites) {
+                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f)
+                                } else {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
                                         Icon(
-                                            imageVector = Icons.Filled.CloudUpload,
+                                            imageVector = when {
+                                                hasPendingCloudWrites -> Icons.Filled.CloudOff
+                                                lastCloudSyncEpochMs > 0L -> Icons.Filled.CloudDone
+                                                else -> Icons.Filled.CloudOff
+                                            },
+                                            contentDescription = null,
+                                            tint = if (hasPendingCloudWrites) {
+                                                MaterialTheme.colorScheme.tertiary
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            },
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = "Cloud Firebase (Manual)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = when {
+                                            hasPendingCloudWrites -> MaterialTheme.colorScheme.tertiaryContainer
+                                            lastCloudSyncEpochMs > 0L -> MaterialTheme.colorScheme.primaryContainer
+                                            else -> MaterialTheme.colorScheme.surfaceVariant
+                                        }
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                hasPendingCloudWrites -> "Belum backup"
+                                                lastCloudSyncEpochMs > 0L -> "Tersinkron"
+                                                else -> "Offline"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = when {
+                                                hasPendingCloudWrites -> MaterialTheme.colorScheme.onTertiaryContainer
+                                                lastCloudSyncEpochMs > 0L -> MaterialTheme.colorScheme.onPrimaryContainer
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = "Koneksi Firebase dimatikan otomatis agar simpan instan & hemat kuota. Hanya aktif saat tombol di bawah ditekan.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                Text(
+                                    text = if (lastCloudSyncEpochMs > 0L) {
+                                        "Sinkron cloud terakhir: ${formatDateTimeId(lastCloudSyncEpochMs)}"
+                                    } else {
+                                        "Belum pernah sinkron ke cloud dari HP ini."
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = onBackupToCloud,
+                                        enabled = !anyBusy,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(46.dp)
+                                            .testTag("cloud_backup_button")
+                                    ) {
+                                        if (isCloudBusy) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                strokeWidth = 2.dp
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Proses...", maxLines = 1)
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Filled.CloudUpload,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Backup Cloud", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = onRestoreFromCloud,
+                                        enabled = !anyBusy,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(46.dp)
+                                            .testTag("cloud_restore_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CloudDownload,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Backup Cloud", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("Restore Cloud", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                }
-                                OutlinedButton(
-                                    onClick = onRestoreFromCloud,
-                                    enabled = !anyBusy,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(46.dp)
-                                        .testTag("cloud_restore_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.CloudDownload,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Restore Cloud", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }

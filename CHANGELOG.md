@@ -2,6 +2,17 @@
 
 Semua perubahan penting pada aplikasi **Buku Koperasi** dicatat di file ini.
 
+## [1.3.1] - 2026-12-06
+### Baru (What's New)
+- **Rombakan Tampilan Dashboard Modern**: Desain baru yang lebih fleksibel dan hidup dengan sapaan sesuai waktu, latar aurora lembut, kartu total saldo bermotif gelombang buku tabungan & rasio masuk/keluar (otomatis mengecil menjadi bar ringkas saat di-scroll), pil aksi cepat dengan efek tekan kenyal, mode tampilan rekening ganda (**Kartu Geser** bermotif + mini sparkline & persentase porsi atau **Daftar Ringkas**), kotak **Bento Interaktif** (grafik donat porsi saldo yang bisa diketuk + indikator saldo terjaga), serta linimasa aktivitas terbaru dengan filter **Semua / Masuk / Keluar**.
+- **Mode Tamu (Masuk Tanpa Login Google)**: Pengguna kini dapat langsung memakai aplikasi secara 100% lokal tanpa akun Google. Data tamu disimpan terisolasi di perangkat (termasuk file auto-backup khusus tamu `buku_koperasi_guest_backup.json`) dengan opsi migrasi otomatis ke akun Google kapan pun pengguna memutuskan masuk.
+- **Kategori Transaksi Bunga Tabungan**: Menambahkan opsi **Bunga** (`BNG`) di form catatan tabungan dan dialog edit transaksi bersama **Nabung** dan **Tarik**, dilengkapi pilihan nominal cepat khusus bunga (`5rb`, `10rb`, `25rb`, `50rb`, `100rb`), deteksi otomatis saat scan struk bunga/bagi hasil, lencana **Bunga** berwarna emas di buku kas/detail mutasi/aktivitas terbaru, serta filter **Bunga** di halaman Buku Tabungan.
+- **Grafik Saldo Collapsible Profesional**: Grafik saldo di Dashboard dan Buku Tabungan kini dapat disembunyikan dengan animasi lipat halus, tombol pil **Tutup / Lihat** berpanah putar, serta umpan balik getar ringan. Saat disembunyikan, grafik menyusut menjadi strip tipis satu baris lengkap dengan persentase tren dan *mini sparkline* (status tampil/sembunyi tersimpan otomatis). Saat dibuka, grafik menampilkan saldo terbaru, lencana persentase naik/turun, nilai tertinggi, dan garis panduan putus-putus.
+
+### Perbaikan & Peningkatan
+- **Perapihan Tabel & Kartu Buku Tabungan**: Menyelaraskan kolom `TGL`, `DEBET / KREDIT`, dan `SALDO` menggunakan angka tabular (`tnum`) dalam satu baris presisi, merapikan posisi lencana `Kredit`/`Debet`/`Bunga` di samping indikator `OCR`/centang, serta menghilangkan tombol duplikat Scan Struk & Catat Manual di bawah kartu sampul rekening agar daftar mutasi lebih lega.
+- **Perbaikan Riwayat Scan & Input Manual**: Mengatasi bug nilai hasil scan atau input manual sebelumnya yang masih muncul saat melakukan pemindaian struk berikutnya dengan pembersihan *state* form secara penuh setiap kali scan baru dimulai.
+
 ## [1.3.0] - 2026-12-05
 ### Baru (What's New)
 - **Scan Struk 100% Offline (ML Kit OCR)**: Mengganti pemindaian struk berbasis AI cloud menjadi OCR offline **Google ML Kit Text Recognition** yang tertanam langsung di aplikasi. Lebih cepat, akurat membaca format nota koperasi/bank Indonesia (termasuk koreksi angka pada nomor rekening, tanggal, nominal, dan jenis transaksi), tanpa kuota internet maupun token AI.

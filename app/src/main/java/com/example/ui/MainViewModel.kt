@@ -12,7 +12,8 @@ import com.example.data.BackupStatusInfo
 import com.example.data.CooperativeAccount
 import com.example.data.CooperativeThemeColor
 import com.example.data.ExtractedReceiptData
-import com.example.data.KoperasiRepository
+import com.example.data.GuestLocalRepository
+import com.example.data.KoperasiDataSource
 import com.example.data.ParsedBackupData
 import com.example.data.ReceiptOcrRepository
 import com.example.data.SavingsTransaction
@@ -45,8 +46,14 @@ sealed interface UiState<out T> {
 sealed interface OcrUiState {
     data object Idle : OcrUiState
     data object Scanning : OcrUiState
-    data class Success(val data: ExtractedReceiptData) : OcrUiState
-    data class Error(val message: String) : OcrUiState
+    data class Success(
+        val data: ExtractedReceiptData,
+        val requestId: Long = System.nanoTime()
+    ) : OcrUiState
+    data class Error(
+        val message: String,
+        val requestId: Long = System.nanoTime()
+    ) : OcrUiState
 }
 
 data class StatusToastEvent(
@@ -57,20 +64,24 @@ data class StatusToastEvent(
 
 class MainViewModel(
     appContext: Context,
-    private val repository: KoperasiRepository,
+    private val repository: KoperasiDataSource,
     private val ocrRepository: ReceiptOcrRepository,
     private val updateRepository: GitHubUpdateRepository,
     private val currentUserId: String,
-    private val memberDisplayName: String
+    private val memberDisplayName: String,
+    val isGuestMode: Boolean = false
 ) : ViewModel() {
 
-    private val appPrefs = appContext.applicationContext.getSharedPreferences(
+    private val appContext = appContext.applicationContext
+    private val appPrefs = this.appContext.getSharedPreferences(
         PREFS_NAME,
         Context.MODE_PRIVATE
     )
-    private val backupManager = BackupManager(appContext)
+    private val backupManager = BackupManager(this.appContext, isGuestMode = isGuestMode)
     private var autoBackupJob: Job? = null
     private var lastAutoBackupSignature: String? = null
+    private var ocrScanJob: Job? = null
+    private var activeOcrRequestId: Long = 0L
 
     val cooperativesState: StateFlow<UiState<List<CooperativeAccount>>> =
         repository.observeCooperatives(currentUserId)
@@ -164,6 +175,9 @@ class MainViewModel(
             initialValue = false
         )
 
+    private val _guestMigrationSummary = MutableStateFlow<Pair<Int, Int>?>(null)
+    val guestMigrationSummary: StateFlow<Pair<Int, Int>?> = _guestMigrationSummary.asStateFlow()
+
     private val seedKey: String get() = "seed_handled_$currentUserId"
 
     init {
@@ -173,6 +187,55 @@ class MainViewModel(
         refreshBackupStatus()
         observeAutoBackup()
         observeDelayedSyncWarnings()
+        if (!isGuestMode) {
+            checkPendingGuestMigration()
+        }
+    }
+
+    private fun checkPendingGuestMigration() {
+        viewModelScope.launch {
+            _guestMigrationSummary.value = GuestLocalRepository.readGuestDataSummary(appContext)
+        }
+    }
+
+    fun dismissGuestMigrationPrompt() {
+        _guestMigrationSummary.value = null
+    }
+
+    fun migrateGuestDataToGoogleAccount(clearGuestAfterMerge: Boolean = true) {
+        if (isGuestMode || _isSaving.value) return
+        viewModelScope.launch {
+            _isSaving.value = true
+            try {
+                val parsed = GuestLocalRepository.exportGuestAsParsedBackup(
+                    context = appContext,
+                    defaultOwnerName = memberDisplayName
+                )
+                if (parsed == null) {
+                    _guestMigrationSummary.value = null
+                    return@launch
+                }
+                val res = repository.restoreBackupData(
+                    userId = currentUserId,
+                    backup = parsed,
+                    replaceExisting = false
+                )
+                res.onSuccess { writeResult ->
+                    val (accCount, txCount) = writeResult.value
+                    if (clearGuestAfterMerge) {
+                        GuestLocalRepository.clearGuestStore(appContext)
+                    }
+                    _guestMigrationSummary.value = null
+                    lastAutoBackupSignature = null
+                    postToast("Data tamu digabungkan: $accCount rekening & $txCount mutasi.")
+                }.onFailure { err ->
+                    val msg = friendlyFirestoreErrorMessage(err, "Gagal menggabungkan data tamu.")
+                    postToast("Gagal memindahkan data tamu: $msg", isLong = true)
+                }
+            } finally {
+                _isSaving.value = false
+            }
+        }
     }
 
     private fun postToast(message: String, isLong: Boolean = false) {
@@ -377,6 +440,12 @@ class MainViewModel(
     }
 
     fun backupToCloud() {
+        if (isGuestMode) {
+            val msg = "Mode Tamu hanya menyimpan data di HP. Masuk dengan Google untuk Backup Cloud."
+            _backupFeedback.value = msg
+            postToast(msg, isLong = true)
+            return
+        }
         if (_isCloudSyncBusy.value || _isBackupBusy.value || _isSaving.value) return
         viewModelScope.launch {
             _isCloudSyncBusy.value = true
@@ -401,6 +470,12 @@ class MainViewModel(
     }
 
     fun restoreFromCloud(onDone: () -> Unit = {}) {
+        if (isGuestMode) {
+            val msg = "Mode Tamu tidak terhubung ke Cloud. Masuk dengan Google untuk Restore Cloud."
+            _backupFeedback.value = msg
+            postToast(msg, isLong = true)
+            return
+        }
         if (_isCloudSyncBusy.value || _isBackupBusy.value || _isSaving.value) return
         viewModelScope.launch {
             _isCloudSyncBusy.value = true
@@ -530,28 +605,44 @@ class MainViewModel(
     }
 
     fun resetOcrState() {
+        ocrScanJob?.cancel()
+        ocrScanJob = null
+        activeOcrRequestId = 0L
         _ocrState.value = OcrUiState.Idle
     }
 
     fun scanReceiptBitmap(bitmap: Bitmap) {
-        viewModelScope.launch {
-            _ocrState.value = OcrUiState.Scanning
+        ocrScanJob?.cancel()
+        val requestId = System.nanoTime()
+        activeOcrRequestId = requestId
+        _ocrState.value = OcrUiState.Scanning
+        ocrScanJob = viewModelScope.launch {
             try {
                 val result = ocrRepository.extractFromReceipt(bitmap)
+                if (activeOcrRequestId != requestId) return@launch
                 result.onSuccess { extracted ->
-                    _ocrState.value = OcrUiState.Success(extracted)
+                    _ocrState.value = OcrUiState.Success(
+                        data = extracted,
+                        requestId = requestId
+                    )
                 }.onFailure { err ->
                     _ocrState.value = OcrUiState.Error(
-                        err.localizedMessage ?: "Gagal membaca struk. Anda tetap bisa mengisi form secara manual."
+                        message = err.localizedMessage ?: "Gagal membaca struk. Anda tetap bisa mengisi form secara manual.",
+                        requestId = requestId
                     )
                 }
             } catch (e: CancellationException) {
-                _ocrState.value = OcrUiState.Idle
+                if (activeOcrRequestId == requestId) {
+                    _ocrState.value = OcrUiState.Idle
+                }
                 throw e
             } catch (e: Exception) {
-                _ocrState.value = OcrUiState.Error(
-                    e.localizedMessage ?: "Gagal membaca struk. Anda tetap bisa mengisi form secara manual."
-                )
+                if (activeOcrRequestId == requestId) {
+                    _ocrState.value = OcrUiState.Error(
+                        message = e.localizedMessage ?: "Gagal membaca struk. Anda tetap bisa mengisi form secara manual.",
+                        requestId = requestId
+                    )
+                }
             }
         }
     }

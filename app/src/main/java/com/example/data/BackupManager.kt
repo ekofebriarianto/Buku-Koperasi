@@ -76,11 +76,18 @@ data class BackupStatusInfo(
     val backupFileExists: Boolean
 )
 
-class BackupManager(context: Context) {
+class BackupManager(
+    context: Context,
+    private val isGuestMode: Boolean = false
+) {
 
     private val appContext = context.applicationContext
     private val prefs: SharedPreferences =
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val activeBackupFileName: String
+        get() = if (isGuestMode) GUEST_BACKUP_FILE_NAME else BACKUP_FILE_NAME
+    private val keyPrefix: String
+        get() = if (isGuestMode) "guest_" else ""
 
     fun isAutoBackupEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_BACKUP, true)
 
@@ -141,10 +148,10 @@ class BackupManager(context: Context) {
             autoBackupEnabled = isAutoBackupEnabled(),
             folderDisplayPath = pathLabel,
             hasCustomFolder = hasCustom,
-            fileName = BACKUP_FILE_NAME,
-            lastBackupEpochMs = prefs.getLong(KEY_LAST_BACKUP_MS, 0L),
-            lastBackupAccountCount = prefs.getInt(KEY_LAST_BACKUP_ACCOUNTS, 0),
-            lastBackupTxCount = prefs.getInt(KEY_LAST_BACKUP_TXS, 0),
+            fileName = activeBackupFileName,
+            lastBackupEpochMs = prefs.getLong("${keyPrefix}$KEY_LAST_BACKUP_MS", 0L),
+            lastBackupAccountCount = prefs.getInt("${keyPrefix}$KEY_LAST_BACKUP_ACCOUNTS", 0),
+            lastBackupTxCount = prefs.getInt("${keyPrefix}$KEY_LAST_BACKUP_TXS", 0),
             backupFileExists = exists
         )
     }
@@ -174,9 +181,9 @@ class BackupManager(context: Context) {
             }
 
             prefs.edit()
-                .putLong(KEY_LAST_BACKUP_MS, nowMs)
-                .putInt(KEY_LAST_BACKUP_ACCOUNTS, accounts.size)
-                .putInt(KEY_LAST_BACKUP_TXS, transactions.size)
+                .putLong("${keyPrefix}$KEY_LAST_BACKUP_MS", nowMs)
+                .putInt("${keyPrefix}$KEY_LAST_BACKUP_ACCOUNTS", accounts.size)
+                .putInt("${keyPrefix}$KEY_LAST_BACKUP_TXS", transactions.size)
                 .apply()
 
             Result.success(getStatus())
@@ -191,7 +198,7 @@ class BackupManager(context: Context) {
                 val uri = findLatestBackupUri()
                     ?: return@withContext Result.failure(
                         IllegalStateException(
-                            "File backup '$BACKUP_FILE_NAME' belum ditemukan di folder backups/BukuKoperasi."
+                            "File backup '$activeBackupFileName' belum ditemukan di folder backups/BukuKoperasi."
                         )
                     )
                 val content = appContext.contentResolver.openInputStream(uri)?.use { stream ->
@@ -314,14 +321,14 @@ class BackupManager(context: Context) {
                 findSafChild(treeUri, backups, FOLDER_APP)?.first ?: return null
             }
         }
-        val fileChild = findSafChild(treeUri, targetDirId, BACKUP_FILE_NAME) ?: return null
+        val fileChild = findSafChild(treeUri, targetDirId, activeBackupFileName) ?: return null
         return DocumentsContract.buildDocumentUriUsingTree(treeUri, fileChild.first)
     }
 
     private fun writeToSafFolderOverwriting(treeUri: Uri, bytes: ByteArray): Boolean {
         return try {
             val targetDirId = resolveTargetSafDirDocumentId(treeUri)
-            val existing = findSafChild(treeUri, targetDirId, BACKUP_FILE_NAME)
+            val existing = findSafChild(treeUri, targetDirId, activeBackupFileName)
             val fileUri = if (existing != null) {
                 DocumentsContract.buildDocumentUriUsingTree(treeUri, existing.first)
             } else {
@@ -330,7 +337,7 @@ class BackupManager(context: Context) {
                     appContext.contentResolver,
                     parentUri,
                     "application/json",
-                    BACKUP_FILE_NAME
+                    activeBackupFileName
                 ) ?: return false
             }
             // "wt" truncates the existing file in place so only ONE backup file ever exists.
@@ -351,7 +358,7 @@ class BackupManager(context: Context) {
         val relPathNoSlash = "${Environment.DIRECTORY_DOCUMENTS}/$RELATIVE_SUBFOLDER"
         val projection = arrayOf(MediaStore.MediaColumns._ID)
         val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND (${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ?)"
-        val selectionArgs = arrayOf(BACKUP_FILE_NAME, relPathWithSlash, relPathNoSlash)
+        val selectionArgs = arrayOf(activeBackupFileName, relPathWithSlash, relPathNoSlash)
         return runCatching {
             appContext.contentResolver.query(
                 collection,
@@ -391,7 +398,7 @@ class BackupManager(context: Context) {
 
         val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, BACKUP_FILE_NAME)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, activeBackupFileName)
             put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
             put(
                 MediaStore.MediaColumns.RELATIVE_PATH,
@@ -418,7 +425,7 @@ class BackupManager(context: Context) {
     private fun getLegacyBackupFile(): File {
         val base = appContext.getExternalFilesDir(null) ?: appContext.filesDir
         val dir = File(base, RELATIVE_SUBFOLDER).apply { mkdirs() }
-        return File(dir, BACKUP_FILE_NAME)
+        return File(dir, activeBackupFileName)
     }
 
     private fun writeToLegacyAppExternalOverwriting(bytes: ByteArray) {
@@ -450,6 +457,7 @@ class BackupManager(context: Context) {
         const val FOLDER_APP = "BukuKoperasi"
         const val RELATIVE_SUBFOLDER = "$FOLDER_BACKUPS/$FOLDER_APP"
         const val BACKUP_FILE_NAME = "buku_koperasi_backup.json"
+        const val GUEST_BACKUP_FILE_NAME = "buku_koperasi_guest_backup.json"
         private const val MIN_VALID_EPOCH_MS = 631_152_000_000L // 1990-01-01 UTC
         private const val MAX_BALANCE = 10_000_000_000L
 

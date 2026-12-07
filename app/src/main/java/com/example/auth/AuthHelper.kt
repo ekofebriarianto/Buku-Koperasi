@@ -35,6 +35,22 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
 
 private const val AUTH_TAG = "Auth"
+private const val AUTH_PREFS_NAME = "buku_koperasi_auth_prefs"
+private const val KEY_GUEST_MODE = "is_guest_mode"
+
+fun isGuestModeEnabled(context: Context): Boolean {
+    return context.applicationContext
+        .getSharedPreferences(AUTH_PREFS_NAME, Context.MODE_PRIVATE)
+        .getBoolean(KEY_GUEST_MODE, false)
+}
+
+fun setGuestModeEnabled(context: Context, enabled: Boolean) {
+    context.applicationContext
+        .getSharedPreferences(AUTH_PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(KEY_GUEST_MODE, enabled)
+        .apply()
+}
 
 fun buildLoginDiagnostics(context: Context): String {
     val firebaseReady = runCatching {

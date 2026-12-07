@@ -56,7 +56,7 @@ class KoperasiRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth,
     private val appContext: Context? = null
-) {
+) : KoperasiDataSource {
     constructor(context: Context) : this(
         db = FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
@@ -71,13 +71,13 @@ class KoperasiRepository(
 
     private val _coopPendingWrites = MutableStateFlow(false)
     private val _txPendingWrites = MutableStateFlow(false)
-    val hasPendingCloudWrites: Flow<Boolean> = combine(
+    override val hasPendingCloudWrites: Flow<Boolean> = combine(
         _coopPendingWrites,
         _txPendingWrites
     ) { coopPending, txPending -> coopPending || txPending }.distinctUntilChanged()
 
     private val _delayedSyncWarnings = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val delayedSyncWarnings: SharedFlow<String> = _delayedSyncWarnings.asSharedFlow()
+    override val delayedSyncWarnings: SharedFlow<String> = _delayedSyncWarnings.asSharedFlow()
 
     init {
         // Keep Firestore disconnected by default so opening/using the app stays 100% local,
@@ -169,7 +169,7 @@ class KoperasiRepository(
      * to Firebase Cloud, verifies server reachability with a single 1-doc read, then
      * immediately disconnects again.
      */
-    suspend fun backupToCloud(userId: String): Result<CloudSyncSummary> = cloudSyncMutex.withLock {
+    override suspend fun backupToCloud(userId: String): Result<CloudSyncSummary> = cloudSyncMutex.withLock {
         val path = "users/$userId/cooperatives"
         return try {
             val uid = requireUserId(userId)
@@ -239,7 +239,7 @@ class KoperasiRepository(
      * Temporarily enables Firestore network ONLY to download all accounts and transactions
      * from Firebase Cloud into the local SQLite cache, then immediately disconnects again.
      */
-    suspend fun restoreFromCloud(userId: String): Result<CloudSyncSummary> = cloudSyncMutex.withLock {
+    override suspend fun restoreFromCloud(userId: String): Result<CloudSyncSummary> = cloudSyncMutex.withLock {
         val path = "users/$userId"
         return try {
             val uid = requireUserId(userId)
@@ -307,7 +307,7 @@ class KoperasiRepository(
     private fun txCol(uid: String) =
         db.collection("users").document(uid).collection("transactions")
 
-    fun observeCooperatives(userId: String): Flow<List<CooperativeAccount>> = flow {
+    override fun observeCooperatives(userId: String): Flow<List<CooperativeAccount>> = flow {
         require(userId.isNotBlank()) { "User ID tidak boleh kosong." }
         val path = "users/$userId/cooperatives"
         emitAll(
@@ -335,7 +335,7 @@ class KoperasiRepository(
         )
     }
 
-    fun observeTransactions(userId: String): Flow<List<SavingsTransaction>> = flow {
+    override fun observeTransactions(userId: String): Flow<List<SavingsTransaction>> = flow {
         require(userId.isNotBlank()) { "User ID tidak boleh kosong." }
         val path = "users/$userId/transactions"
         emitAll(
@@ -363,7 +363,7 @@ class KoperasiRepository(
         )
     }
 
-    suspend fun addAccount(
+    override suspend fun addAccount(
         userId: String,
         name: String,
         accountNumber: String,
@@ -444,7 +444,7 @@ class KoperasiRepository(
         }
     }
 
-    suspend fun updateAccount(
+    override suspend fun updateAccount(
         userId: String,
         accountId: String,
         name: String,
@@ -452,7 +452,7 @@ class KoperasiRepository(
         ownerName: String,
         address: String,
         themeColor: CooperativeThemeColor,
-        existingTransactions: List<SavingsTransaction> = emptyList()
+        existingTransactions: List<SavingsTransaction>
     ): Result<WriteResult<Unit>> {
         val docPath = "users/$userId/cooperatives/$accountId"
         return try {
@@ -505,10 +505,10 @@ class KoperasiRepository(
         }
     }
 
-    suspend fun deleteAccountAndTransactions(
+    override suspend fun deleteAccountAndTransactions(
         userId: String,
         accountId: String,
-        knownTransactionIds: List<String> = emptyList()
+        knownTransactionIds: List<String>
     ): Result<WriteResult<Unit>> {
         val docPath = "users/$userId/cooperatives/$accountId"
         return try {
@@ -556,7 +556,7 @@ class KoperasiRepository(
         }
     }
 
-    suspend fun deleteAllSampleData(userId: String): Result<WriteResult<Int>> {
+    override suspend fun deleteAllSampleData(userId: String): Result<WriteResult<Int>> {
         val path = "users/$userId/cooperatives"
         return try {
             val uid = requireUserId(userId)
@@ -611,7 +611,7 @@ class KoperasiRepository(
         }
     }
 
-    suspend fun recordTransaction(
+    override suspend fun recordTransaction(
         userId: String,
         account: CooperativeAccount,
         existingAccountTransactions: List<SavingsTransaction>,
@@ -622,8 +622,8 @@ class KoperasiRepository(
         direction: TransactionDirection,
         amount: Long,
         source: TransactionSource,
-        receiptImageLocalUri: String? = null,
-        ocrSummary: String? = null
+        receiptImageLocalUri: String?,
+        ocrSummary: String?
     ): Result<WriteResult<String>> {
         val txId = "tx_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val docPath = "users/$userId/transactions/$txId"
@@ -734,7 +734,7 @@ class KoperasiRepository(
         }
     }
 
-    suspend fun updateTransaction(
+    override suspend fun updateTransaction(
         userId: String,
         account: CooperativeAccount,
         existingAccountTransactions: List<SavingsTransaction>,
@@ -743,7 +743,7 @@ class KoperasiRepository(
         newDirection: TransactionDirection,
         newAmount: Long,
         newDescription: String,
-        newSandiCode: String = newDirection.defaultSandi
+        newSandiCode: String
     ): Result<WriteResult<Unit>> {
         val docPath = "users/$userId/transactions/${originalTransaction.id}"
         return try {
@@ -832,7 +832,7 @@ class KoperasiRepository(
         }
     }
 
-    suspend fun toggleTransactionVerified(
+    override suspend fun toggleTransactionVerified(
         userId: String,
         transactionId: String,
         newVerified: Boolean
@@ -861,7 +861,7 @@ class KoperasiRepository(
         }
     }
 
-    suspend fun deleteTransactionAndAdjustBalance(
+    override suspend fun deleteTransactionAndAdjustBalance(
         userId: String,
         account: CooperativeAccount,
         existingAccountTransactions: List<SavingsTransaction>,
@@ -914,7 +914,7 @@ class KoperasiRepository(
         }
     }
 
-    suspend fun seedSampleData(
+    override suspend fun seedSampleData(
         userId: String,
         ownerDisplayName: String,
         onlyIfEmpty: Boolean
@@ -1073,7 +1073,7 @@ class KoperasiRepository(
         }
     }
 
-    suspend fun restoreBackupData(
+    override suspend fun restoreBackupData(
         userId: String,
         backup: ParsedBackupData,
         replaceExisting: Boolean
